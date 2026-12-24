@@ -100,6 +100,8 @@ def material(name, color=(0.5, 0.5, 0.5), rough=0.6, glow=None, strength=0.0, bu
     h.node_tree = HAZE_GROUP
     nt.links.new(b.outputs[0], h.inputs[0])
     nt.links.new(h.outputs[0], out.inputs[0])
+    if not strength:  # the haze only glows for the camera: without this, Cycles treats every triangle as a lamp
+        m.cycles.emission_sampling = "NONE"
     return m
 
 

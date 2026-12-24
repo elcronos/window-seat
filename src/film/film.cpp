@@ -6,6 +6,7 @@
 //   film <scale> still <name%04d.ppm> <frame> [frame ...]   single frames
 //   film <scale> seq <first> <end>                          raw RGB frames on stdout, for ffmpeg
 //   film <scale> meter                                      light readings, for exposure.py
+//   film 1 water <first> <end>                              raindrops as numbers, for viewport.py
 // Scale 1 is 3840 x 2160.
 #include <unistd.h>
 
@@ -992,11 +993,26 @@ struct Film {
 
 int main(int argc, char** argv) {
   if (argc < 3) {
-    fprintf(stderr, "usage: film <scale> still <name%%04d.ppm> <frame...> | seq <first> <end> | meter\n");
+    fprintf(
+        stderr,
+        "usage: film <scale> still <name%%04d.ppm> <frame...> | seq <first> <end> | water <first> <end> | meter\n");
     return 1;
   }
   Film film;
   const string mode = argv[2];
+  if (mode == "water") {  // needs only the timeline and the rain
+    Timeline T;
+    T.load();
+    Rain rain;
+    rain.init(T);
+    for (int i = atoi(argv[3]); i < min(atoi(argv[4]), T.frames); i++) {
+      char name[64];
+      snprintf(name, sizeof(name), "viewport/water_%04d.bin", i);
+      rain.advanceTo(i);
+      rain.save(work(name), cameraAt(T, i, 3840, 2160));
+    }
+    return 0;
+  }
   film.metering = mode == "meter";
   film.load(atof(argv[1]));
   vector<uint8_t> out;

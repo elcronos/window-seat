@@ -4,7 +4,8 @@
 #   ./render.sh                 the film in 4K                    window-seat-4k.mp4
 #   ./render.sh hd              1920 x 1080                       window-seat-hd.mp4
 #   ./render.sh draft           960 x 540, with simpler light     window-seat-draft.mp4
-#   ./render.sh frame 1700      one 4K frame                      frame-1700.png
+#   ./render.sh vertical        1080 x 1350, for social feeds     window-seat-vertical.mp4
+#   ./render.sh frame 2790      one 4K frame                      frame-2790.png
 #
 # Every step is skipped if its result is already in work/, so you can stop at any time and run the same command again.
 # Delete a file or folder in work/ to have it made again.
@@ -12,11 +13,13 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 mode=${1:-4k}
+name=$mode
 case $mode in
   4k | frame) scale=1 ;;
+  vertical) scale=1 name=4k ;; # made from the same 4K frames
   hd) scale=0.5 ;;
   draft) scale=0.25 ;;
-  *) sed -n '2,11p' "$0"; exit 1 ;;
+  *) sed -n '2,12p' "$0"; exit 1 ;;
 esac
 quality=full
 photons="120 40" # millions, from the sun and from the sky
@@ -77,7 +80,7 @@ step "Exposure: what the phone does" white.f32 "$python" src/exposure.py
 step "Sound" sound.wav "$python" src/sound.py
 
 if [ "$mode" = frame ]; then
-  n=${2:-1700}
+  n=${2:-2790}
   build/film $scale still "$work/frame-%d.ppm" "$n"
   ffmpeg -v error -y -i "$work/frame-$n.ppm" "frame-$n.png"
   rm "$work/frame-$n.ppm"
@@ -88,21 +91,35 @@ fi
 # The film itself, in segments of two seconds. A segment only gets its final name once it is complete.
 size=$("$python" -c "print('%dx%d' % (3840 * $scale, 2160 * $scale))")
 frames=$("$python" -c "import sys; sys.path.insert(0, 'src'); import timeline; print(timeline.FRAMES)")
-list="$work/segments/$mode.txt"
+list="$work/segments/$name.txt"
 : >"$list"
 for ((a = 0; a < frames; a += 60)); do
   b=$((a + 60 < frames ? a + 60 : frames))
-  name=$(printf '%s-%04d.mp4' "$mode" "$a")
-  echo "file '$name'" >>"$list"
-  step "Film: seconds $((a / 30)) to $((b / 30))" "segments/$name" bash -o pipefail -c "
+  file=$(printf '%s-%04d.mp4' "$name" "$a")
+  echo "file '$file'" >>"$list"
+  step "Film: seconds $((a / 30)) to $((b / 30))" "segments/$file" bash -o pipefail -c "
     build/film $scale seq $a $b |
       ffmpeg -v error -y -f rawvideo -pix_fmt rgb24 -s $size -r 30 -i - -c:v libx264 -preset veryfast -crf 12 \
         -pix_fmt yuv420p -vf scale=out_color_matrix=bt709:out_range=tv -colorspace bt709 -color_primaries bt709 \
-        -color_trc bt709 -color_range tv '$work/segments/part-$name' &&
-    mv '$work/segments/part-$name' '$work/segments/$name'"
+        -color_trc bt709 -color_range tv '$work/segments/part-$file' &&
+    mv '$work/segments/part-$file' '$work/segments/$file'"
 done
 
 out="window-seat-$mode.mp4"
+if [ "$mode" = vertical ]; then
+  mkdir -p "$work/viewport"
+  step "Opening: raindrops of both shots" viewport/water_2886.bin \
+    bash -c "build/film 1 water 14 186 && build/film 1 water 2715 2887"
+  for shot in rain sunset; do
+    step "Opening: $shot, materials" viewport/${shot}_material_103.png "$python" src/blender/viewport.py $shot material 36 104
+    step "Opening: $shot, solids" viewport/${shot}_solid_129.png "$python" src/blender/viewport.py $shot solid 62 130
+    step "Opening: $shot, triangles" viewport/${shot}_triangles_167.png "$python" src/blender/viewport.py $shot triangles 88 168
+  done
+  step "Sound, with a lead-in" sound-vertical.wav "$python" src/sound.py 4.733333
+  "$python" src/vertical.py "$list" "$out"
+  echo "$out"
+  exit
+fi
 ffmpeg -v error -y -f concat -safe 0 -i "$list" -i "$work/sound.wav" -map 0:v -map 1:a -c:v libx264 -preset medium \
   -crf 22 -profile:v high -pix_fmt yuv420p -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv \
   -c:a aac -b:a 256k -movflags +faststart "$out"

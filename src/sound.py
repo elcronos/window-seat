@@ -1,12 +1,14 @@
 """Cabin sound for the whole take, synthesised from noise and sine waves. No recordings.
 
-    python src/sound.py          writes work/sound.wav and prints a level check
+    python src/sound.py              writes work/sound.wav and prints a level check
+    python src/sound.py <seconds>    writes work/sound-vertical.wav, with this much of the parked cabin in front
 
 Everything follows the timeline: the engines spool up before the brakes come off, the slab joints of the runway
 come faster as speed builds, the rumble stops when the wheels leave the ground, the rain stops above the clouds.
 Phone speakers play almost nothing below 400 Hz, so the check at the end looks at what is left above that.
 """
 
+import sys
 import wave
 
 import numpy as np
@@ -17,8 +19,9 @@ from paths import WORK
 from timeline import CLOUD_ACT, T_GO, T_LIFTOFF, T_SPOOL, ease
 
 RATE = 48000
-N = int(RATE * (TL.DURATION + 0.1))
-t = np.arange(N) / RATE
+LEAD = float(sys.argv[1]) if len(sys.argv) > 1 else 0.0
+N = int(RATE * (LEAD + TL.DURATION + 0.1))
+t = np.arange(N) / RATE - LEAD
 clock = t - CLOUD_ACT
 rng = np.random.default_rng(11)
 mix = np.zeros((2, N))
@@ -52,7 +55,7 @@ def hiss(lo, hi, alike):
 
 def slow(f0, f1, seed):
     """Slow random drift, unit variance."""
-    k = np.linspace(0, TL.DURATION + 0.1, 5000)
+    k = np.linspace(-LEAD, TL.DURATION + 0.1, 5000)
     return np.interp(t, k, TL.sway(k, f0, f1, seed))
 
 
@@ -61,7 +64,7 @@ def curve(*points):
 
 
 def drop_in(sound, at, left=0.5, right=0.5):
-    i = int(at * RATE)
+    i = int((at + LEAD) * RATE)
     if 0 <= i < N:
         n = min(len(sound), N - i)
         mix[0, i : i + n] += sound[:n] * left
@@ -129,7 +132,7 @@ for metre in np.arange(1.5, travelled[-1], 15.0):
 
 # --- trim, bins and tray tables rattling --------------------------------------------------------------------------------
 rate = 26 * rolling * v + 7 * in_bumps + 0.6
-at = 0.0
+at = -LEAD
 while at < TL.DURATION - 0.1:
     at += rng.exponential(1 / max(np.interp(at, t[::480], rate[::480]), 0.3))
     k = np.arange(int(0.05 * RATE)) / RATE
@@ -145,7 +148,7 @@ while at < TL.DURATION - 0.1:
 # --- rain on the roof and the glass: a wash, and thousands of separate drops ----------------------------------------------
 beat = rainfall * (0.75 + 0.25 * np.clip(airspeed / 60, 0, 1))
 mix += 0.085 * hiss(2400, 9500, 0.1) * beat * (1 + 0.25 * slow(0.5, 3, 71))
-at = 0.0
+at = -LEAD
 end = CLOUD_ACT + 13.4
 while at < end:
     at += rng.exponential(1 / 260.0)
@@ -256,10 +259,10 @@ def loudness(x):
 for _ in range(3):  # to -15 LUFS, with soft peaks
     mix *= 10 ** ((-15 - loudness(mix)) / 20)
     mix = np.where(np.abs(mix) < 0.5, mix, np.sign(mix) * (0.5 + 0.32 * np.tanh((np.abs(mix) - 0.5) / 0.32)))
-fade = np.minimum(1, t / 0.03) * np.clip((TL.DURATION - t) / 0.35, 0, 1) ** 0.5
-mix = (mix * fade)[:, : int(TL.DURATION * RATE)]
+fade = np.minimum(1, (t + LEAD) / 0.03) * np.clip((TL.DURATION - t) / 0.35, 0, 1) ** 0.5
+mix = (mix * fade)[:, : int((LEAD + TL.DURATION) * RATE)]
 
-with wave.open(str(WORK / "sound.wav"), "wb") as f:
+with wave.open(str(WORK / ("sound-vertical.wav" if LEAD else "sound.wav")), "wb") as f:
     f.setnchannels(2)
     f.setsampwidth(2)
     f.setframerate(RATE)
@@ -268,6 +271,8 @@ with wave.open(str(WORK / "sound.wav"), "wb") as f:
 
 small = np.stack([band(band(x, 450, RATE, 2), 0, 12000, 2) for x in mix])  # what a phone speaker can play
 print(f"loudness {loudness(mix):.1f} LUFS, peak {20 * np.log10(np.abs(mix).max()):.1f} dBFS")
-rows = [10 * np.log10((small[:, i * RATE : (i + 1) * RATE] ** 2).mean() + 1e-12) for i in range(int(TL.DURATION))]
+rows = [
+    10 * np.log10((small[:, i * RATE : (i + 1) * RATE] ** 2).mean() + 1e-12) for i in range(int(LEAD + TL.DURATION))
+]
 print("on a phone speaker, dB for each second:", " ".join(f"{r:.0f}" for r in rows))
 print(f"quietest second {min(rows):.1f} dB, loudest {max(rows):.1f} dB")

@@ -424,6 +424,40 @@ struct Rain {
     }
   }
 
+  // How a drop looks at this moment: it grows as it lands, and settles into its shape.
+  static float landed(const Drop& d) { return min(1.f, .45f + .55f * d.age / .045f); }
+  static float drawnOut(const Drop& d) { return 1 + (d.stretch - 1) * (.25f + .75f * expf(-d.age / .09f)); }
+
+  // The water in view as numbers, for viewport.py: ten per drop, then every running drop's path with its half width.
+  void save(const string& path, const Camera& C) const {
+    vector<float> v;
+    int count[2] = {0, 0};
+    auto add = [&](float u, float v_, float r, float contact, float dir, float stretch, float a2, float p2, float a3,
+                   float p3) {
+      float x, y;
+      if (r < .02f || !C.project(onPane(u, v_), x, y) || x < -60 || y < -60 || x > C.W + 60 || y > C.H + 60) return;
+      v.insert(v.end(), {u, v_, r, contact, dir, stretch, a2, p2, a3, p3});
+      count[0]++;
+    };
+    for (auto& d : drops) add(d.u, d.v, d.r * landed(d), d.contact, d.dir, drawnOut(d), d.a2, d.p2, d.a3, d.p3);
+    vector<Cap> heads;
+    vector<Trail> trails;
+    layRunners(C, 0, heads, trails);
+    for (auto& q : heads) add(q.u, q.v, q.r, q.contact, atan2f(q.s, q.c), q.stretch, 0, 0, 0, 0);
+    count[1] = trails.size();
+    FILE* f = fopen(path.c_str(), "wb");
+    if (!f) die(path);
+    fwrite(count, 4, 2, f);
+    fwrite(v.data(), 4, v.size(), f);
+    for (auto& t : trails) {
+      int n = t.p.size();
+      fwrite(&n, 4, 1, f);
+      fwrite(&t.contact, 4, 1, f);
+      for (auto& p : t.p) fwrite(&p, 4, 3, f);
+    }
+    fclose(f);
+  }
+
   static vector<Piece> pieces(const Camera& C, const vector<Trail>& trails) {
     vector<Piece> out;
     float scale = C.fl / (1000 * (PANE_Y - C.p.y)) * 1.6f;
@@ -446,9 +480,7 @@ struct Rain {
     vector<Cap> still;
     still.reserve(drops.size());
     for (auto& d : drops) {
-      float grown = min(1.f, .45f + .55f * d.age / .045f);
-      float stretch = 1 + (d.stretch - 1) * (.25f + .75f * expf(-d.age / .09f));
-      addCap(still, C, d.u, d.v, d.r * grown, d.contact, d.dir, stretch, d.a2, d.p2, d.a3, d.p3);
+      addCap(still, C, d.u, d.v, d.r * landed(d), d.contact, d.dir, drawnOut(d), d.a2, d.p2, d.a3, d.p3);
     }
     Tiles moving;
     moving.nx = (C.W + TILE - 1) / TILE;

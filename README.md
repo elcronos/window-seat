@@ -8,7 +8,7 @@ Every frame and every sound comes from the code in this repository. There are no
 
 | | |
 | --- | --- |
-| ![Drops are blown backwards across the glass during the take-off roll](docs/images/roll.jpg) | ![The wing in thick cloud](docs/images/cloud.jpg) |
+| ![Drops are blown backwards across the glass during the take-off roll](docs/images/roll.jpg) | ![Climbing over houses and street lights, out of focus behind the wet glass](docs/images/climb.jpg) |
 | ![Breaking out of the cloud into sunlight](docs/images/breakout.jpg) | ![Banking over a sea of cloud at sunset](docs/images/sunset.jpg) |
 
 | Time | What happens |
@@ -43,6 +43,7 @@ Start with a draft to check that everything works, then render the real thing.
 | `./render.sh draft` | `window-seat-draft.mp4`, 960 x 540 with simpler light | DRAFT_TIME |
 | `./render.sh hd` | `window-seat-hd.mp4`, 1920 x 1080 | HD_TIME |
 | `./render.sh` | `window-seat-4k.mp4`, 3840 x 2160 | FULL_TIME |
+| `./render.sh vertical` | `window-seat-vertical.mp4`, 1080 x 1350 with a caption, opening with the 3D models | VERTICAL_TIME more, after the 4K film |
 | `./render.sh frame 2790` | `frame-2790.png`, one 4K frame of the 3,003 | a few seconds, once the scene is built |
 
 Everything runs on the processor and uses every core, so a machine with 16 cores is several times faster.
@@ -148,6 +149,12 @@ Then a C++ program, [`src/film`](src/film), makes each frame in the order that l
 6. **Camera.** Bloom, flare, late exposure, white balance, local tone mapping and grain.
 
 [`src/sound.py`](src/sound.py) builds the sound from noise and sine waves on the same timeline.
+
+These are the same models without the light, as a 3D artist would see them while working:
+
+![Both shots as a finished picture, then with plain materials, as grey solids, and as triangles](docs/images/breakdown.jpg)
+
+[`src/blender/viewport.py`](src/blender/viewport.py) makes these views, and [`src/vertical.py`](src/vertical.py) puts them in front of the vertical version.
 
 ## Change it
 
