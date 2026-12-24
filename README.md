@@ -25,7 +25,7 @@ The numbers are those of a real airliner. It lifts off at 140 knots after 28 sec
 
 ## Render it
 
-You need Linux or macOS, Python 3.13, ffmpeg, a C++17 compiler, 8 GB of memory and about 12 GB of free disk. A graphics card is not needed. Blender is installed as a Python package, so you don't need the app.
+You need Linux or macOS, Python 3.13, ffmpeg, a C++17 compiler, 8 GB of memory and about 10 GB of free disk. A graphics card is not needed. Blender is installed as a Python package, so you don't need the app.
 
 On macOS, run `brew install python@3.13 ffmpeg libomp` first. On Ubuntu, `sudo apt install build-essential ffmpeg` covers everything except Python.
 
@@ -38,19 +38,19 @@ pip install -r requirements.txt
 
 Start with a draft to check that everything works, then render the real thing.
 
-| Command | Result |
-| --- | --- |
-| `./render.sh draft` | `window-seat-draft.mp4`, 960 x 540 with simpler light |
-| `./render.sh hd` | `window-seat-hd.mp4`, 1920 x 1080 |
-| `./render.sh` | `window-seat-4k.mp4`, 3840 x 2160 |
-| `./render.sh vertical` | `window-seat-vertical.mp4`, 1080 x 1350 with a caption, opening with the 3D models |
-| `./render.sh frame 2790` | `frame-2790.png`, one 4K frame of the 3,003 |
+| Command | Result | Time on 2 CPU cores |
+| --- | --- | --- |
+| `./render.sh draft` | `window-seat-draft.mp4`, 960 x 540 with simpler light | about 40 minutes |
+| `./render.sh hd` | `window-seat-hd.mp4`, 1920 x 1080 | about 3 hours |
+| `./render.sh` | `window-seat-4k.mp4`, 3840 x 2160 | about 5½ hours |
+| `./render.sh vertical` | `window-seat-vertical.mp4`, 1080 x 1350 with a caption, opening with the 3D models | about 30 minutes, after the 4K film |
+| `./render.sh frame 2790` | `frame-2790.png`, one 4K frame of the 3,003 | under a minute, once the scene is built |
 
-Everything runs on the processor and uses every core. On a small machine with 2 cores, the 4K film takes several hours. A machine with 16 cores is several times faster.
+Everything runs on the processor and uses every core, so a machine with 16 cores is several times faster. The draft time is measured. The others are added up from their steps.
 
 You can stop at any point and run the same command again. Finished steps are kept in `work/` and skipped. Delete a file there to have it made again.
 
-The film was rendered on Linux with an Intel processor. The code is written to build on ARM and macOS too, but that has not been tested.
+The film was rendered on Linux with an Intel processor. The code is written to build on ARM and macOS too, but nobody has rendered it there yet.
 
 ## The prompt
 
@@ -109,6 +109,13 @@ RULES
   chimes. It must be clear on a phone speaker from the first second to the
   last.
 
+ALSO MAKE A VERTICAL VERSION
+4:5, 1080 x 1350, with a caption under the picture that says it is a 3D
+rendering. Open with two shots side by side, one in the rain and one at sunset.
+A slider moves across both and strips them down to materials, then solids, then
+triangles. Use the real models and the same camera, so that everything lines
+up. One last slide brings in the film from the beginning.
+
 HOW TO WORK
 1. Put all motion, focus and weather in one timeline that every program reads.
 2. Build one part at a time. Look at full-size crops at 100 percent before you
@@ -158,12 +165,13 @@ These are the same models without the light, as a 3D artist would see them while
 
 ## Change it
 
-| To change | Edit | Then delete |
+| To change | Edit | Then delete these from `work/` |
 | --- | --- | --- |
-| When things happen | the beats at the top of `src/timeline.py` | `work/outside`, `work/readings.f32`, `work/white.f32`, `work/sound.wav`, `work/segments` |
-| The rain | `src/film/rain.h` | `work/segments` |
-| The airfield | `src/blender/airfield.py` | `work/outside`, `work/segments` |
-| The sound | `src/sound.py` | `work/sound.wav` |
+| When things happen | the beats at the top of `src/timeline.py` | `outside`, `readings.f32`, `white.f32`, `sound*.wav`, `segments`, `viewport` |
+| The rain | `src/film/rain.h` | `segments`, `viewport` |
+| The airfield | `src/blender/airfield.py` | `outside`, `segments`, `viewport` |
+| The sound | `src/sound.py` | `sound*.wav` |
+| The caption of the vertical version | the top of `src/vertical.py` | nothing |
 
 Use `./render.sh frame 900` to check one frame before you render the film again. Frame 900 is at 30 seconds.
 
