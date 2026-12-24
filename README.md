@@ -38,15 +38,15 @@ pip install -r requirements.txt
 
 Start with a draft to check that everything works, then render the real thing.
 
-| Command | Result | Time on 2 CPU cores |
-| --- | --- | --- |
-| `./render.sh draft` | `window-seat-draft.mp4`, 960 x 540 with simpler light | DRAFT_TIME |
-| `./render.sh hd` | `window-seat-hd.mp4`, 1920 x 1080 | HD_TIME |
-| `./render.sh` | `window-seat-4k.mp4`, 3840 x 2160 | FULL_TIME |
-| `./render.sh vertical` | `window-seat-vertical.mp4`, 1080 x 1350 with a caption, opening with the 3D models | VERTICAL_TIME more, after the 4K film |
-| `./render.sh frame 2790` | `frame-2790.png`, one 4K frame of the 3,003 | a few seconds, once the scene is built |
+| Command | Result |
+| --- | --- |
+| `./render.sh draft` | `window-seat-draft.mp4`, 960 x 540 with simpler light |
+| `./render.sh hd` | `window-seat-hd.mp4`, 1920 x 1080 |
+| `./render.sh` | `window-seat-4k.mp4`, 3840 x 2160 |
+| `./render.sh vertical` | `window-seat-vertical.mp4`, 1080 x 1350 with a caption, opening with the 3D models |
+| `./render.sh frame 2790` | `frame-2790.png`, one 4K frame of the 3,003 |
 
-Everything runs on the processor and uses every core, so a machine with 16 cores is several times faster.
+Everything runs on the processor and uses every core. On a small machine with 2 cores, the 4K film takes several hours. A machine with 16 cores is several times faster.
 
 You can stop at any point and run the same command again. Finished steps are kept in `work/` and skipped. Delete a file there to have it made again.
 
