@@ -528,7 +528,8 @@ def tree(x, y, s=None):
     s = s or rng.uniform(0.8, 1.7)
     ob.location, ob.scale = (x, y, -1), (s, s, s * rng.uniform(0.9, 1.3))
     ob.rotation_euler = (0, 0, rng.uniform(0, 6.3))
-    scene.collection.objects.link(ob)
+    if (x - 2360) ** 2 / 165**2 + (y - 520) ** 2 / 70**2 > 1:  # not in the pond
+        scene.collection.objects.link(ob)
 
 
 for _ in range(1500):  # the wood behind the airport
@@ -602,6 +603,16 @@ for _ in range(1100):  # woods
 for _ in range(260):  # copses and hedgerow trees
     x, y = rng.uniform(1500, 3400), rng.choice([700, 1108, 1130]) + rng.normal(0, 9)
     tree(x, y, rng.uniform(0.4, 1.1))
+# beyond that, only the pattern of fields and woods shows through the rain
+wood = material("wood", (0.022, 0.034, 0.016), 0.95)
+quad(x0 - 900, 11000, 2600, 11000, -0.05, grass)
+quad(5200, 11000, 30, 2600, -0.05, grass)
+for i in range(70):
+    x, y = rng.uniform(1500, 8000), rng.uniform(2620, 7500)
+    quad(x, x + rng.uniform(250, 700), y, y + rng.uniform(150, 420), -0.04 + 0.0001 * i, fields[i % 3])
+for _ in range(120):
+    x, y = rng.uniform(1300, 8500), 2560 + 5000 * rng.random() ** 1.4
+    blob(x, y, rng.uniform(80, 420), rng.uniform(25, 110), -0.01, wood, 30)
 
 if MODE == "view":
     np.array(lamps, "f4").tofile(WORK / "lamps.f32")
@@ -632,7 +643,7 @@ camera = bpy.data.objects.new("camera", lens)
 scene.collection.objects.link(camera)
 scene.camera = camera
 camera.rotation_mode = "QUATERNION"
-lens.clip_start, lens.clip_end, lens.sensor_fit = 0.1, 7000, "HORIZONTAL"
+lens.clip_start, lens.clip_end, lens.sensor_fit = 0.1, 15000, "HORIZONTAL"
 V, M = mathutils.Vector, mathutils.Matrix
 last_q = None
 for k in range(len(S["clock"])):

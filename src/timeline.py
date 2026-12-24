@@ -98,7 +98,8 @@ def state(t):
     climb = CLIMB * (1 - np.exp(-((np.clip(fine - T_LIFTOFF, 0, None) / 2.5) ** 1.7)))
     s["height"] = height = np.interp(t, fine, np.cumsum(climb) * dt)
     # extinction per metre: spray near the ground, clearer above it, then the ragged underside of the cloud
-    s["haze"] = np.minimum((1 - 0.45 * ease(10, 120, height) + (height / 330.0) ** 7) / 950.0, 0.06)
+    haze = 1 - 0.45 * ease(10, 120, height) - 0.13 * ease(100, 220, height) + (height / 360.0) ** 11
+    s["haze"] = np.minimum(haze / 950.0, 0.06)
 
     s["on_runway"] = on_runway = 1 - ease(T_LIFTOFF - 0.4, T_LIFTOFF + 0.1, t)
     rough = on_runway * np.clip(speed / 70.0, 0, 1) ** 0.8

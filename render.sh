@@ -96,7 +96,7 @@ for ((a = 0; a < frames; a += 60)); do
   echo "file '$name'" >>"$list"
   step "Film: seconds $((a / 30)) to $((b / 30))" "segments/$name" bash -o pipefail -c "
     build/film $scale seq $a $b |
-      ffmpeg -v error -y -f rawvideo -pix_fmt rgb24 -s $size -r 30 -i - -c:v libx264 -preset fast -crf 14 \
+      ffmpeg -v error -y -f rawvideo -pix_fmt rgb24 -s $size -r 30 -i - -c:v libx264 -preset veryfast -crf 12 \
         -pix_fmt yuv420p -vf scale=out_color_matrix=bt709:out_range=tv -colorspace bt709 -color_primaries bt709 \
         -color_trc bt709 -color_range tv '$work/segments/part-$name' &&
     mv '$work/segments/part-$name' '$work/segments/$name'"
