@@ -1,6 +1,6 @@
 # Window Seat
 
-A 65 second take-off, filmed on a phone from a window seat in the rain. It is one continuous take in 4K with sound.
+A take-off in the rain, filmed on a phone from a window seat. It is one continuous take of 1 minute 40, in 4K with sound.
 
 Every frame and every sound comes from the code in this repository. There are no photographs, scans, stock assets, recordings or AI generated video in it.
 
@@ -15,9 +15,11 @@ Every frame and every sound comes from the code in this repository. There are no
 | --- | --- |
 | 0:00 to 0:06 | Parked on the runway. Drops grow, merge and run down the glass. An airliner taxis past. |
 | 0:06 to 0:35 | The take-off roll. As speed builds, the drops turn and get blown backwards. |
-| 0:35 to 0:45 | The climb over hangars, traffic and houses, until the rain clouds hide them. |
-| 0:45 to 0:53 | Inside the cloud. Autofocus loses the glass and finds the wing. |
-| 0:53 to 1:05 | Sunset above the clouds. The plane banks and the light sweeps along the wing. |
+| 0:35 to 1:03 | The climb over hangars, traffic, houses and a river, until the rain hides them. |
+| 1:03 to 1:28 | Inside the cloud. Autofocus loses the glass and finds the wing, and the wing tip fades in and out. |
+| 1:28 to 1:40 | Sunset above the clouds. The plane banks and the light sweeps along the wing. |
+
+The numbers are those of a real airliner. It lifts off at 140 knots after 28 seconds on the runway, and climbs at 3,300 ft per minute. The cloud starts at 1,400 ft and ends at 2,800 ft, so it takes 53 seconds to get from the ground to the sun.
 
 [Render it](#render-it) · [The prompt](#the-prompt) · [How it works](#how-it-works) · [Change it](#change-it)
 
@@ -41,13 +43,13 @@ Start with a draft to check that everything works, then render the real thing.
 | `./render.sh draft` | `window-seat-draft.mp4`, 960 x 540 with simpler light | DRAFT_TIME |
 | `./render.sh hd` | `window-seat-hd.mp4`, 1920 x 1080 | HD_TIME |
 | `./render.sh` | `window-seat-4k.mp4`, 3840 x 2160 | FULL_TIME |
-| `./render.sh frame 1700` | `frame-1700.png`, one 4K frame of the 1,968 | a few seconds, once the scene is built |
+| `./render.sh frame 2790` | `frame-2790.png`, one 4K frame of the 3,003 | a few seconds, once the scene is built |
 
 Everything runs on the processor and uses every core, so a machine with 16 cores is several times faster.
 
 You can stop at any point and run the same command again. Finished steps are kept in `work/` and skipped. Delete a file there to have it made again.
 
-I rendered the film on Linux with an Intel processor. The code is written to build on ARM and macOS too, but I have not tested it there.
+The film was rendered on Linux with an Intel processor. The code is written to build on ARM and macOS too, but that has not been tested.
 
 ## The prompt
 
@@ -64,31 +66,34 @@ Make a hyper-realistic 4K video that nobody can tell apart from real phone
 footage. Everything in it must come from code that you write.
 
 THE SHOT
-One continuous take of just over 60 seconds, 3840 x 2160 at 30 fps, with
-sound. I am filming on my phone from a window seat while the plane takes off
-in the rain.
+One continuous take of 100 seconds, 3840 x 2160 at 30 fps, with sound. I am
+filming on my phone from a window seat while the plane takes off in the rain.
 
-  0-6 s    Parked on the runway. The phone is focused on the wet window, so
-           the wing, the terminal and the lights behind it are soft. Drops
-           grow, merge and run down the glass. An airliner taxis past.
-  6-35 s   The engines spool up, the brakes come off, and we do the full
-           take-off roll. As speed builds, the drops turn and get blown
-           backwards across the glass. Runway lights flick past. The wing
-           starts to lift.
-  35-45 s  We climb over hangars, a road with traffic, houses and street
-           lights, until they fade into the cloud base.
-  45-53 s  Inside the cloud. There is nothing left to focus on, so autofocus
-           hunts and finds the wing. It gets bumpy, and slowly brighter.
-  53-65 s  We break out above a sea of cloud at sunset. The plane banks left
-           and gold light sweeps along the wing. The last drops on the glass
-           turn into soft discs of light.
+  0-6 s     Parked on the runway. The phone is focused on the wet window, so
+            the wing, the terminal and the lights behind it are soft. Drops
+            grow, merge and run down the glass. An airliner taxis past.
+  6-35 s    The engines spool up, the brakes come off, and we do the full
+            take-off roll. As speed builds, the drops turn and get blown
+            backwards across the glass. Runway lights flick past. The wing
+            starts to lift.
+  35-63 s   We climb at a realistic 3,300 ft per minute. Hangars, a road with
+            traffic, houses, street lights and a river get smaller below us
+            and slowly fade into the rain. The cloud base is at 1,400 ft.
+  63-88 s   Inside the cloud. There is nothing left to focus on, so autofocus
+            hunts and finds the wing. It is bumpy. The cloud gets thicker and
+            thinner, so the wing tip fades in and out, and then brighter.
+  88-100 s  At 2,800 ft we break out above a sea of cloud at sunset. The plane
+            banks left and gold light sweeps along the wing. The last drops on
+            the glass turn into soft discs of light.
 
 RULES
 - No photos, scans, stock assets, HDRIs, recorded sound or AI video.
 - Build the wing, the sky and the airfield in Blender with Python and Cycles.
   Write your own C++ renderer for the clouds, the rain, the window and the
   camera.
-- Use real dimensions, speeds and physics. The wing droops when parked and
+- Use real dimensions, speeds and physics. Lift off at 140 knots after a 28
+  second roll. Never rush the climb: work out how high we are at every moment
+  and show only what you would see from there. The wing droops when parked and
   bends up as it takes the load.
 - Rain is a simulation. Drops stick until gravity or wind can move them, sweep
   up what is in their way and leave small beads behind. Every drop is a lens
@@ -131,7 +136,7 @@ Blender does the parts it is best at, once:
 | --- | --- | --- |
 | Wing | [`wing_model.py`](src/blender/wing_model.py), [`wing_textures.py`](src/blender/wing_textures.py), [`wing_passes.py`](src/blender/wing_passes.py) | A modelled wing with panel lines, rivets and dirt, rendered as 18 separate passes of light |
 | Airfield | [`airfield.py`](src/blender/airfield.py) | The view behind the wing, and the wider view that each raindrop bends |
-| Sky | [`sky.py`](src/blender/sky.py) | The sunset at cruise height |
+| Sky | [`sky.py`](src/blender/sky.py) | The sunset above the clouds |
 
 Then a C++ program, [`src/film`](src/film), makes each frame in the order that light travels:
 
@@ -153,7 +158,7 @@ Then a C++ program, [`src/film`](src/film), makes each frame in the order that l
 | The airfield | `src/blender/airfield.py` | `work/outside`, `work/segments` |
 | The sound | `src/sound.py` | `work/sound.wav` |
 
-Use `./render.sh frame 900` to check one frame before you render the film again.
+Use `./render.sh frame 900` to check one frame before you render the film again. Frame 900 is at 30 seconds.
 
 ## License
 

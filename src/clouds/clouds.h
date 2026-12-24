@@ -254,9 +254,10 @@ struct Clouds {
     return r;
   }
   struct Res {
-    V3 L;
-    float T;
-    float depth;
+    V3 L;                // light the cloud adds
+    float T;             // share of the light behind it that gets through
+    float depth;         // average distance of the cloud that is seen
+    bool below = false;  // the ray left through the bottom of the layer
   };
   // march; o in local coords (z relative to the layer origin)
   struct Lit {
@@ -402,6 +403,7 @@ struct Clouds {
         continue;
       }
       if (z < 0) {
+        r.below = true;
         break;
       }
       float x = o.x + d.x * t, y = o.y + d.y * t;

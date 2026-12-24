@@ -337,4 +337,3 @@ def build(wet=0.0, flex=REFERENCE_FLEX, flap_deg=11.0):
             (-1, 0.05, 0.25),
             0.12,
         )
-

@@ -287,6 +287,7 @@ alb *= (1 - 0.90 * Af) * (1 - 0.20 * Rf)
 alb = np.clip(alb, 0.03, 1.12)
 # ---- stencils ---------------------------------------------------------------
 
+
 def bold_font(size):
     for name in ("LiberationSans-Bold.ttf", "Arial Bold.ttf", "arialbd.ttf", "DejaVuSans-Bold.ttf"):
         try:
@@ -467,5 +468,7 @@ cv2.imwrite(str(OUT / "flap_col.png"), col, [cv2.IMWRITE_PNG_COMPRESSION, 1])
 cv2.imwrite(str(OUT / "flap_rough.png"), np.clip((0.33 + 0.1 * g + 0.04 * st) * 255, 0, 255).astype(np.uint8))
 hb = 0.3 * noise(FW, FH, 500, 300, 131, 3, 0.5) - 1.5 * (A2 / 255.0)
 cv2.imwrite(
-    str(OUT / "flap_bump.png"), np.clip((hb + 6) / 10 * 65535, 0, 65535).astype(np.uint16), [cv2.IMWRITE_PNG_COMPRESSION, 1]
+    str(OUT / "flap_bump.png"),
+    np.clip((hb + 6) / 10 * 65535, 0, 65535).astype(np.uint16),
+    [cv2.IMWRITE_PNG_COMPRESSION, 1],
 )

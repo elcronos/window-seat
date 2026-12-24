@@ -16,14 +16,14 @@
 
 static const V3 HAZE_COLOR(.70f, .775f, .86f);
 static const float OVERCAST = .86f;                   // brightness of the rainy afternoon
+static const V3 BELOW(.20f, .22f, .24f);              // the rainy country under the cloud, seen through its base
 static const float FLIGHT_X = 3766, FLIGHT_Y = 7223;  // where the flight path crosses the cloud deck
 static const V3 STROBE_AT(-1.52f, 16.32f, .86f);      // wing-tip strobe, cabin frame, wing at its reference flex
 static const float WING_FLEX = .62f;
-static const int CLOCK_ZERO = 1158;  // frame at which the cloud act's clock reads 0
 
 static inline float luma(V3 c) { return .3f * c.x + .6f * c.y + .1f * c.z; }
 
-// ---- display transform ------------------------------------------------------------------------------------------
+// ---- display transform ----
 static inline float filmic(float x) {
   x = max(0.f, x);
   return (x * (2.51f * x + .03f)) / (x * (2.43f * x + .59f) + .14f);
@@ -46,7 +46,7 @@ static inline float contrast(float x, float a) {
   return x + (x * x * (3 - 2 * x) - x) * a;
 }
 
-// ---- the half-dome in front of the window, which is what a raindrop sees ------------------------------------------
+// ---- the half-dome in front of the window, which is what a raindrop sees ----
 struct Dome {
   static const int N = 256;
   vector<V3> m = vector<V3>(N * N, V3(0, 0, 0));
@@ -69,16 +69,23 @@ struct Dome {
   }
 };
 
-struct Plate {  // a small image rendered by Blender
+struct Plate {  // a small image rendered by Blender: half floats, three channels, no header
   int W = 0, H = 0;
   vector<V3> d;
-  bool load(const string& path, int w, int h) {
-    vector<_Float16> t((size_t)w * h * 3);
-    if (!loadbin(path, t.data(), t.size() * 2)) return false;
-    W = w;
-    H = h;
-    d.resize((size_t)w * h);
-    for (size_t i = 0; i < d.size(); i++) d[i] = V3(t[i * 3], t[i * 3 + 1], t[i * 3 + 2]);
+  bool load(const string& path, float aspect) {  // the size follows from the length of the file and its aspect
+    FILE* f = fopen(path.c_str(), "rb");
+    if (!f) return false;
+    fseek(f, 0, SEEK_END);
+    size_t n = ftell(f) / 6;
+    rewind(f);
+    vector<_Float16> t(n * 3);
+    bool ok = n > 0 && fread(t.data(), 6, n, f) == n;
+    fclose(f);
+    if (!ok) return false;
+    W = (int)lroundf(sqrtf(n * aspect));
+    H = n / W;
+    d.resize(n);
+    for (size_t i = 0; i < n; i++) d[i] = V3(t[i * 3], t[i * 3 + 1], t[i * 3 + 2]);
     return true;
   }
   V3 at(float u, float v) const {
@@ -100,7 +107,7 @@ struct Lamp {
 // Everything about one frame while it is being made.
 struct Shot {
   int i, W, H;
-  float time, clock, focus, inCloud, haze, height, flex, strobe;
+  float time, clock, focus, inCloud, haze, murk, height, flex, strobe;
   bool airfield, cloud;  // which worlds are visible; both, briefly, at the cloud base
   float neutral;         // inside the cloud the phone's white balance hides the blue
   Camera cam;
@@ -129,6 +136,7 @@ struct Film {
   Image dirt;
   float scale = 1;
   int W, H;
+  int clockZero = 0;  // frame at which the cloud act's clock reads 0
   bool metering = false;
   float reading = 0;
   V3 readingColor;
@@ -138,6 +146,7 @@ struct Film {
     W = (int)roundf(3840 * scale);
     H = (int)roundf(2160 * scale);
     T.load();
+    clockZero = T.frameAtClock(0);
     clouds.load();
     wing.load(scale);
     rain.init(T);
@@ -191,8 +200,7 @@ struct Film {
     }
   }
 
-  // ---- looking into the cloud deck
-  // -----------------------------------------------------------------------------------
+  // ---- looking into the cloud deck ----
   struct Look {
     V3 L;
     float T, d;
@@ -209,19 +217,18 @@ struct Film {
     V3 clear(expf(-6e-6f * R.depth), expf(-1.05e-5f * R.depth), expf(-2.0e-5f * R.depth));
     V3 L = R.L * clear + horizon * (V3(1, 1, 1) - clear) * (1 - R.T);
     Look p;
-    p.L = neutralise(L + skyBehind(d) * R.T, neutral);
+    p.L = neutralise(L + (R.below ? BELOW : skyBehind(d)) * R.T, neutral);
     p.T = R.T;
     p.d = R.T > .5f ? 1e5f : R.depth;
     return p;
   }
   float jitterAt(int i, int x, int y) const {  // blue noise, different on every frame
-    i -= CLOCK_ZERO;
+    i -= clockZero;
     float v = noise[((y + i * 37) & 127) * 128 + ((x + i * 71) & 127)] + i * .618034f;
     return v - floorf(v);
   }
 
-  // ---- 1. set the scene
-  // ----------------------------------------------------------------------------------------------
+  // ---- 1. set the scene ----
   void begin(Shot& s, int i) const {
     s.i = i;
     s.W = W;
@@ -231,6 +238,7 @@ struct Film {
     s.focus = T.at(i, FOCUS);
     s.inCloud = T.at(i, IN_CLOUD);
     s.haze = T.at(i, HAZE);
+    s.murk = T.at(i, MURK);
     s.height = T.at(i, HEIGHT);
     s.flex = T.at(i, FLEX);
     s.strobe = T.at(i, STROBE);
@@ -258,13 +266,20 @@ struct Film {
     s.sunlight = SUNLIGHT * (s.sunThrough * s.inCloud);
   }
 
-  // ---- 2. the wing: mix its light passes, bend it to this frame, put air in front of it
-  // -------------------------------
+  // thicker or thinner cloud over the same distance: T is the share of light that gets through, L what the cloud adds
+  static void thicken(V3& L, float& T, float by) {
+    if (by == 1) return;
+    float t = powf(T, by);
+    L = L * ((1 - t) / max(1e-4f, 1 - T));
+    T = t;
+  }
+
+  // ---- 2. the wing: mix its light passes, bend it to this frame, put air in front of it ----
   void drawWing(Shot& s) const {
     const Warp warp = wing.fit(s.cam, s.flex);
     vector<Wing::Layer> mix;
     if (s.airfield) {
-      float damp = smooth(45.f, 130.f, s.height);  // light flattens out as the cloud base comes down to meet us
+      float damp = smooth(200.f, 420.f, s.height);  // light flattens out as the cloud base comes down to meet us
       wing.add(mix, "overcast", V3(1, 1, 1) * (OVERCAST * (1 - s.inCloud) * (1 - damp)));
       wing.add(mix, "fog", HAZE_COLOR * (OVERCAST * (1 - s.inCloud) * damp));
     }
@@ -296,6 +311,7 @@ struct Film {
           auto r = clouds.march(s.eye, s.air.toWorld(s.cam.ray(px, py)), away, .5f, .6f);
           n.L = neutralise(r.L, s.neutral);
           n.T = r.T;
+          thicken(n.L, n.T, s.murk);
         }
         if (s.airfield) {
           float clear = expf(-s.haze * away);
@@ -336,17 +352,11 @@ struct Film {
     }
   }
 
-  // ---- 3. what the raindrops see, and the light it throws into the cabin
-  // -----------------------------------------------
+  // ---- 3. what the raindrops see, and the light it throws into the cabin ----
   void lookOutside(Shot& s) const {
     const int N = Dome::N, NB = 96;
-    Plate a, b;
-    int even = min(s.i, lastPlate()) & ~1;
-    if (s.airfield) {
-      if (!a.load(plate("fisheye", even), 192, 192)) die(plate("fisheye", even));
-      if (!b.load(plate("fisheye", min(even + 2, lastPlate() & ~1)), 192, 192)) b = a;
-    }
-    float half = sat((s.i - even) * .5f);
+    Plate around;
+    if (s.airfield) around = plate("fisheye", s.i, 1);
     Plate deck;
     if (s.cloud) {
       deck.W = deck.H = NB;
@@ -368,7 +378,7 @@ struct Film {
         float u = (x + .5f) / N, v = (y + .5f) / N;
         V3 far(0, 0, 0), near(0, 0, 0);
         if (s.airfield) {
-          far += (a.at(u, v) * (1 - half) + b.at(u, v) * half) * ground;
+          far += around.at(u, v) * ground;
           near += wingOvercast[k] * ground;
         }
         if (s.cloud) {
@@ -410,15 +420,24 @@ struct Film {
     s.cabin = V3(.085f, .080f, .073f) * luma(s.outside) + V3(.016f, .0135f, .010f);
     if (s.sunThrough > 0) s.cabin += s.sunlight * .0022f;
   }
-  int lastPlate() const {  // the airfield is rendered only until the cloud hides it
-    int n = CLOCK_ZERO;
-    while (n < T.frames - 1 && T.at(n, IN_CLOUD) < 1) n++;
-    return n;
-  }
-  static string plate(const char* kind, int frame) {
-    char name[64];
-    snprintf(name, sizeof(name), "outside/%s_%04d.f16", kind, frame);
-    return work(name);
+  // What Blender made of the airfield at frame i. Where it skipped frames, its two nearest pictures are blended.
+  static Plate plate(const char* kind, int i, float aspect) {
+    auto name = [&](int frame) {
+      char text[64];
+      snprintf(text, sizeof(text), "outside/%s_%04d.f16", kind, frame);
+      return work(text);
+    };
+    const int most = 6;  // frames to look back and ahead
+    Plate a, b;
+    int before = 0, after = 1;
+    while (before <= most && !a.load(name(i - before), aspect)) before++;
+    if (before > most) die(name(i));
+    if (before == 0) return a;
+    while (after <= most && !b.load(name(i + after), aspect)) after++;
+    if (after > most) return a;
+    float k = before / (float)(before + after);
+    for (size_t n = 0; n < a.d.size(); n++) a.d[n] = a.d[n] * (1 - k) + b.d[n] * k;
+    return a;
   }
   // headlights and tail lights shine mostly one way; p points from the camera to the lamp, in the cabin frame
   static float facing(const Lamp& l, V3 p, const Shot& s) {
@@ -427,8 +446,7 @@ struct Film {
     return .05f + .95f * powf(sat(dot(toUs, way)), 2.2f);
   }
 
-  // ---- 4. window surround and cabin wall, at half size, with the right softness for their distance
-  // ---------------------
+  // ---- 4. window surround and cabin wall, at half size, with the right softness for their distance ----
   void drawWindow(Shot& s) {
     const int w = W / 2, h = H / 2;
     surround.sunlight = s.sunlight;
@@ -507,8 +525,7 @@ struct Film {
       }
   }
 
-  // ---- 5. everything beyond the wing
-  // -------------------------------------------------------------------------------------
+  // ---- 5. everything beyond the wing ----
   void drawCloudDeck(Shot& s) const {
     // half size first; full-size rays only where the picture has detail
     const int w = W / 2, h = H / 2;
@@ -611,9 +628,7 @@ struct Film {
         }
     }
     if (s.airfield) {
-      Plate p;
-      string name = plate("view", min(s.i, lastPlate()));
-      if (!p.load(name, 416, 234)) die(name);
+      Plate p = plate("view", s.i, 16 / 9.f);
       const float q = OVERCAST * (1 - s.inCloud), k = FOCAL * W / 3840 / s.cam.fl;
 #pragma omp parallel for
       for (int y = 0; y < H; y++) {
@@ -640,8 +655,7 @@ struct Film {
     }
   }
 
-  // ---- 6. lamps: each is a disc the size of the aperture, smeared by its motion during the exposure
-  // ------------------------
+  // ---- 6. lamps: each is a disc the size of the aperture, smeared by its motion during the exposure ----
   void drawLamps(Shot& s) const {
     if (!s.airfield) return;
     const float exposure = 1 / 110.f, r = max(s.farBlur, 1.f * W / 3840);
@@ -692,7 +706,7 @@ struct Film {
     at.z += s.flex - WING_FLEX;
     if (!s.cam.project(at, x, y)) return false;
     float away = len(at - s.cam.p);
-    clear = s.cloud ? clouds.march(s.eye, s.air.toWorld(norm(at - s.cam.p)), away, .5f, .6f).T : 1;
+    clear = s.cloud ? powf(clouds.march(s.eye, s.air.toWorld(norm(at - s.cam.p)), away, .5f, .6f).T, s.murk) : 1;
     clear = clear * s.inCloud + expf(-s.haze * away) * (1 - s.inCloud);
     power = (s.cloud ? luma(s.outside) : .8f) * s.strobe;
     return true;
@@ -712,8 +726,7 @@ struct Film {
       }
   }
 
-  // ---- 7. rain on the glass
-  // ----------------------------------------------------------------------------------------------
+  // ---- 7. rain on the glass ----
   void drawRain(Shot& s) {
     rain.advanceTo(s.i);
     s.water.W = W;
@@ -747,8 +760,7 @@ struct Film {
       }
   }
 
-  // ---- 8. look through it all: water, smudged inner pane, vent hole, window surround
-  // ----------------------------------------
+  // ---- 8. look through it all: water, smudged inner pane, vent hole, window surround ----
   void compose(Shot& s) const {
     const float pane = PANE_Y - s.cam.p.y, inner = pane - .050f;
     const float paneBlur = s.blur(s.cam.f.y / (pane * .97f)), dirtBlur = s.blur(1 / max(.05f, (pane - .052f) / .95f));
@@ -814,8 +826,7 @@ struct Film {
     }
   }
 
-  // ---- 9. the lens: bloom, glare around the sun, ghosts mirrored through the centre
-  // -------------------------------------------
+  // ---- 9. the lens: bloom, glare around the sun, ghosts mirrored through the centre ----
   void addLens(Shot& s) const {
     // how much of the sun gets past the wing, the window frame and the drops
     float visible = 1;
@@ -893,8 +904,7 @@ struct Film {
     readingColor = s.outside;
   }
 
-  // ---- 10. the sensor and the phone's processing: exposure, white balance, local tone mapping, grain
-  // ----------------------------
+  // ---- 10. the sensor and the phone's processing: exposure, white balance, local tone mapping, grain ----
   void develop(Shot& s, vector<uint8_t>& out) const {
     const int i = s.i;
     const V3 wb = white.empty() ? V3(1, 1, 1) : V3(white[i * 3], white[i * 3 + 1], white[i * 3 + 2]);
@@ -930,7 +940,7 @@ struct Film {
     const float curve = .30f + .22f * dim, grain = .0070f * (.55f + .60f * dim);
 #pragma omp parallel for schedule(static)
     for (int y = 0; y < H; y++) {
-      Rng g((uint64_t)((int64_t)(i - CLOCK_ZERO) * 100003 + y * 7919 + 17));
+      Rng g((uint64_t)((int64_t)(i - clockZero) * 100003 + y * 7919 + 17));
       const float *o = s.picture.at(0, y), *l = local.at(0, y);
       uint8_t* q = &out[(size_t)y * W * 3];
       float n0 = 0, n1 = 0;

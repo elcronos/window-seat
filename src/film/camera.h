@@ -30,6 +30,7 @@ enum Column {
   RAINFALL,
   AOA,
   HAZE,
+  MURK,
   COLUMNS
 };
 
@@ -52,6 +53,7 @@ struct Timeline {
     frames = table.size() / COLUMNS;
   }
   float at(int frame, Column c) const { return table[(size_t)frame * COLUMNS + c]; }
+  int frameAtClock(float seconds) const { return (int)lroundf((seconds - at(0, CLOCK)) * FPS); }
   // value at a time in seconds; holds the first and last frame outside the film
   float at(double seconds, Column c) const {
     double x = seconds * FPS;

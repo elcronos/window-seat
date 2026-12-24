@@ -1,9 +1,10 @@
 """The world outside until the cloud closes in: runway, airport, and the countryside beyond the fence.
 
-    python src/blender/airfield.py view|fisheye [first last [out_dir [width samples]]]
+    python src/blender/airfield.py view|fisheye [first last [folder [width samples [every]]]]
 
 "view" renders what the camera sees behind the wing. It is small, because the lens is focused on the wet glass and
-the renderer blurs it into large discs. "fisheye" renders the half-dome that each raindrop refracts.
+the renderer blurs it into large discs. "fisheye" renders the half-dome that each raindrop refracts. With "every" above
+1, frames are skipped and the renderer blends the two nearest ones. Raindrops are tiny, so 2 is plenty for them.
 Lamps are left out of the camera view and written to work/lamps.f32, so the lens can draw each one as a clean disc.
 """
 
@@ -28,8 +29,9 @@ LAST = math.ceil((TL.T_CLOUD + 1.2) * TL.FPS) + 2  # nothing outside is visible 
 FIRST_FRAME = int(sys.argv[2]) if len(sys.argv) > 2 else 0
 LAST_FRAME = min(LAST, int(sys.argv[3])) if len(sys.argv) > 3 else LAST
 OUT = Path(sys.argv[4]) if len(sys.argv) > 4 else WORK / "outside"
-WIDTH = int(sys.argv[5]) if len(sys.argv) > 5 else 416
+WIDTH = int(sys.argv[5]) if len(sys.argv) > 5 else {"view": 416, "fisheye": 192}[MODE]
 SAMPLES = int(sys.argv[6]) if len(sys.argv) > 6 else 10
+EVERY = int(sys.argv[7]) if len(sys.argv) > 7 else {"view": 1, "fisheye": 2}[MODE]
 OUT.mkdir(parents=True, exist_ok=True)
 
 EYE = 3.7  # height of the cabin origin above the runway with the wheels down
@@ -545,6 +547,62 @@ for _ in range(60):  # around the pond by the fence
     a = rng.uniform(0, 6.28)
     tree(1610 + 128 * math.cos(a), 96 + 46 * abs(math.sin(a)) + 4, rng.uniform(0.3, 0.7))
 
+# ---------------------------------------------------------------------------------------------------------------
+# further out, for the higher part of the climb: a river, a motorway, a village, woods
+# ---------------------------------------------------------------------------------------------------------------
+bank = [
+    (1905, 655),
+    (1960, 800),
+    (2090, 960),
+    (2170, 1130),
+    (2110, 1330),
+    (2160, 1560),
+    (2330, 1790),
+    (2420, 2100),
+    (2560, 2600),
+]
+k = np.linspace(0, len(bank) - 1, 60)
+river = np.stack([np.interp(k, range(len(bank)), c) for c in zip(*bank)], 1)
+river[2:-2] = sum(river[i : len(river) - 4 + i] for i in range(5)) / 5
+strip(river, 40, 0.004, water)
+for x, y in river[::2]:
+    for side in (-1, 1):
+        if rng.random() < 0.7:
+            tree(x + side * rng.uniform(24, 34), y + rng.uniform(-8, 8), rng.uniform(0.4, 1.0))
+
+mx = np.linspace(1350, 5000, 70)
+motorway_y = lambda x: 1096 + 9 * np.sin((x - 1350) / 500)
+strip(np.stack([mx, motorway_y(mx)], 1), 24, 0.03, road)
+strip(np.stack([mx, motorway_y(mx)], 1), 1.2, 0.04, paint)
+for way, lanes, x, end in ((1, (-4, -8), 100.0, 3900), (-1, (4, 8), 2900.0, 6300)):
+    while x < end:
+        x += rng.uniform(16, 70)
+        lane, vx = lanes[int(rng.random() < 0.35)], way * rng.uniform(25, 30)
+        y = float(motorway_y(x + vx * 48)) + lane
+        drive(mesh_object("car", car(car_paint[rng.integers(3)])), x, y, vx)
+        for dy in (-0.65, 0.65):
+            lamp((x + way * 2.2, y + dy, 0.65), WARM, 22, 14, (vx, 0), beam=1)
+            lamp((x - way * 2.2, y + dy, 0.8), RED, 3.2, 5, (vx, 0), beam=-1)
+
+for row in range(7):  # the village
+    for x in np.arange(2620 + 20 * (row % 3), 3560, 21):
+        if rng.random() > 0.16:
+            house(x + rng.uniform(-3, 3), 1190 + row * 66 + rng.uniform(-4, 4), 0)
+    strip([[2600, 1180 + row * 66], [3580, 1180 + row * 66]], 6.5, 0.02, road)
+    for x in np.arange(2610 + 23 * (row % 2), 3580, 46):
+        lamp((x, 1184 + row * 66, 7.0), AMBER if row % 3 else WARM, 26, 16)
+for x in range(4):  # farm sheds with pale roofs
+    a, b = 1560 + 62 * x, 760 + 18 * (x % 2)
+    box(a, a + 26, b, b + 58, 0, 6, wall[3])
+    box(a - 1, a + 27, b - 1, b + 59, 6, 6.5, wall[0])
+for _ in range(1100):  # woods
+    x, y = rng.uniform(1300, 4200), rng.uniform(1580, 2500)
+    if 0.55 * np.sin(x / 190) + 0.55 * np.sin(y / 140 + 1) + 0.3 * np.sin((x + y) / 90) > -0.15:
+        tree(x, y, rng.uniform(0.9, 1.9))
+for _ in range(260):  # copses and hedgerow trees
+    x, y = rng.uniform(1500, 3400), rng.choice([700, 1108, 1130]) + rng.normal(0, 9)
+    tree(x, y, rng.uniform(0.4, 1.1))
+
 if MODE == "view":
     np.array(lamps, "f4").tofile(WORK / "lamps.f32")
 parts = [(v, f, bpy.data.materials[name]) for name, (v, f) in static.items()]
@@ -618,16 +676,14 @@ if MODE == "view":
     lens.angle = 2 * math.atan(1920 / 3080)
     scene.render.resolution_x, scene.render.resolution_y = WIDTH, WIDTH * 9 // 16
     scene.render.use_motion_blur, scene.render.motion_blur_shutter = True, 0.30
-    step = 1
 else:
     lens.type = "PANO"
     lens.panorama_type, lens.fisheye_fov = "FISHEYE_EQUIDISTANT", math.pi
-    scene.render.resolution_x = scene.render.resolution_y = 192
-    step = 2  # raindrops are tiny: every second frame is plenty
+    scene.render.resolution_x = scene.render.resolution_y = WIDTH
 
 tmp = OUT / f"tmp_{MODE}_{os.getpid()}.exr"
 scene.render.filepath = str(tmp)
-for f in range(FIRST_FRAME - FIRST_FRAME % step, LAST_FRAME, step):
+for f in range(FIRST_FRAME - FIRST_FRAME % EVERY, LAST_FRAME, EVERY):
     raw = OUT / f"{MODE}_{f:04d}.f16"
     if raw.exists():
         continue

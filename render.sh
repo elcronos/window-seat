@@ -20,11 +20,13 @@ case $mode in
 esac
 quality=full
 photons="120 40" # millions, from the sun and from the sky
-plates="416 10"  # width and samples of the view outside
+view="416 10 1"  # the view behind the wing: width, samples, every how many frames
+drops="192 10 2" # the same for the view in the raindrops
 if [ "$mode" = draft ]; then
   quality=draft
   photons="25 10"
-  plates="416 4"
+  view="208 4 3"
+  drops="96 4 6"
   export WINDOW_SEAT_WORK=work/draft # keep the simpler light apart from the real thing
 fi
 work=${WINDOW_SEAT_WORK:-work}
@@ -67,9 +69,9 @@ step "Clouds: what surrounds the wing" wing/around_4.f32 build/surroundings
 step "Wing: paint, rivets, dirt" textures/flap_bump.png "$python" src/blender/wing_textures.py
 step "Wing: 18 passes of light" wing/dome_sun.f32 "$python" src/blender/wing_passes.py $quality
 step "Airfield: behind the wing" outside/view.done done_after outside/view.done \
-  "$python" src/blender/airfield.py view 0 9999 "$work/outside" $plates
+  "$python" src/blender/airfield.py view 0 9999 "$work/outside" $view
 step "Airfield: in the raindrops" outside/fisheye.done done_after outside/fisheye.done \
-  "$python" src/blender/airfield.py fisheye 0 9999 "$work/outside"
+  "$python" src/blender/airfield.py fisheye 0 9999 "$work/outside" $drops
 step "Exposure: light readings" readings.f32 build/film 0.0625 meter
 step "Exposure: what the phone does" white.f32 "$python" src/exposure.py
 step "Sound" sound.wav "$python" src/sound.py

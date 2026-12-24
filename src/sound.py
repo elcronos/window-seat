@@ -14,7 +14,7 @@ from scipy.signal import butter, fftconvolve, sosfilt
 
 import timeline as TL
 from paths import WORK
-from timeline import CLOUD_ACT, T_CLOUD, T_GO, T_LIFTOFF, T_SPOOL, ease
+from timeline import CLOUD_ACT, T_GO, T_LIFTOFF, T_SPOOL, ease
 
 RATE = 48000
 N = int(RATE * (TL.DURATION + 0.1))
@@ -69,9 +69,10 @@ def drop_in(sound, at, left=0.5, right=0.5):
 
 
 # --- how hard the engines and the air are working ----------------------------------------------------------------
+T_CLIMB = T_LIFTOFF + 26  # take-off thrust comes back to climb thrust, at about 1,300 ft
 thrust = curve(
     (0, 0.15), (T_SPOOL, 0.15), (T_SPOOL + 1.9, 0.46), (T_SPOOL + 2.8, 0.50), (T_SPOOL + 5.4, 1.0),
-    (CLOUD_ACT + 14.5, 1.0), (CLOUD_ACT + 18.5, 0.66), (TL.DURATION, 0.62),
+    (T_CLIMB, 1.0), (T_CLIMB + 3, 0.86), (CLOUD_ACT + 14.5, 0.86), (CLOUD_ACT + 18.5, 0.68), (TL.DURATION, 0.64),
 )  # fmt: skip
 air = (airspeed / 75) ** 1.3 * curve((0, 1), (CLOUD_ACT + 14, 1), (CLOUD_ACT + 19, 0.66), (TL.DURATION, 0.64))
 # the air conditioning never stops, and carries the quiet parts
@@ -92,7 +93,7 @@ for lo, hi, gain, alike, amount in [
 # --- two engines, a hair apart in speed so that they beat against each other ----------------------------------------
 fan = curve(
     (0, 23), (T_SPOOL, 23), (T_SPOOL + 1.9, 47), (T_SPOOL + 2.8, 50), (T_SPOOL + 5.4, 78),
-    (CLOUD_ACT + 14.5, 79), (CLOUD_ACT + 18.5, 72), (TL.DURATION, 71),
+    (T_CLIMB, 79), (T_CLIMB + 3, 74.5), (CLOUD_ACT + 14.5, 75), (CLOUD_ACT + 18.5, 71.5), (TL.DURATION, 71),
 )  # fmt: skip
 for engine, (offset, pan) in enumerate([(0, 0.62), (0.37, 0.38)]):
     turn = 2 * np.pi * np.cumsum(fan + offset + 0.12 * slow(0.1, 0.6, 40 + engine)) / RATE
@@ -194,6 +195,18 @@ thud(locked - 0.18, 1.8, 47, 0.11)
 thud(locked, 1.3, 54, 0.09)
 
 for c, g in [
+    (-9.2, 0.6),
+    (-8.1, 0.5),
+    (-5.95, 1.0),
+    (-5.33, 0.8),
+    (-3.9, 0.5),
+    (-2.09, 0.7),
+    (-1.14, 0.7),
+    (1.6, 0.5),
+    (3.93, 1.0),
+    (5.0, 0.8),
+    (6.2, 0.5),
+    (6.89, 0.9),
     (7.3, 0.7),
     (8.2, 0.5),
     (9.5, 0.8),
@@ -204,13 +217,14 @@ for c, g in [
     (14.35, 0.85),
 ]:
     thud(CLOUD_ACT + c, g, 32, 0.16)  # bumps inside the cloud
-for c in (7.5, 9.8, 11.0, 13.2, 14.5, 20.4):  # seats creak
+for c in (-8.9, -5.7, -2.0, 1.8, 4.2, 7.5, 9.8, 11.0, 13.2, 14.5, 20.4):  # seats creak
     k = np.arange(int(rng.uniform(0.10, 0.22) * RATE)) / RATE
     y = np.sin(2 * np.pi * (rng.uniform(520, 900) * k + rng.uniform(300, 900) * k * k))
     y *= (np.sin(2 * np.pi * rng.uniform(45, 80) * k) > 0) * np.hanning(len(k)) * 0.07
     drop_in(band(y, 400, 3000), CLOUD_ACT + c, 1, 1)
 hands = ease(11.0, 12.2, clock) * (1 - ease(15.0, 16.2, clock)) * np.clip(slow(1.5, 6, 95), 0, 2) ** 2
 mix += 0.08 * hiss(90, 700, 1) * hands  # the phone moves closer to the window
+chime(CLOUD_ACT - 0.9, 659.26, 0.17)  # someone further back calls the crew
 chime(CLOUD_ACT + 21.1, 587.33, 0.30)  # seat-belt sign
 
 # ---------------------------------------------------------------------------------------------------------------

@@ -6,14 +6,14 @@ static const float FLIGHT_X = 3766, FLIGHT_Y = 7223;  // as in film.cpp
 static const float MOMENTS[5] = {14.5f, 16.f, 19.f, 23.f, 26.8333f};
 
 int main() {
-  const int W = 1024, H = 512, CLOCK_ZERO = 1158;
+  const int W = 1024, H = 512;
   Clouds clouds;
   clouds.load();
   Timeline T;
   T.load();
   for (int k = 0; k < 5; k++) {
     double t0 = now();
-    int i = CLOCK_ZERO + (int)roundf(MOMENTS[k] * FPS);
+    int i = T.frameAtClock(MOMENTS[k]);
     Axes air = attitude(T.at(i, PITCH), T.at(i, ROLL), T.at(i, HEADING));
     V3 at(FLIGHT_X + T.at(i, CLOUD_X), FLIGHT_Y + T.at(i, CLOUD_Y), T.at(i, CLOUD_Z));
     vector<float> out((size_t)W * H * 3);
