@@ -1,6 +1,6 @@
 # Window Seat
 
-A take-off in the rain, filmed on a phone from a window seat. It is one continuous take of 1 minute 40, in 4K with sound.
+A take-off in the rain, as if you had filmed it on your phone from a window seat. It is one continuous take of 1 minute 40, in 4K with sound.
 
 Every frame and every sound comes from the code in this repository. There are no photographs, scans, stock assets, recordings or AI generated video in it.
 
