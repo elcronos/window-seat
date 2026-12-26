@@ -41,7 +41,7 @@ Start with a draft to check that everything works, then render the real thing.
 | Command | Result | Time on 2 CPU cores |
 | --- | --- | --- |
 | `./render.sh draft` | `window-seat-draft.mp4`, 960 x 540 with simpler light | about 40 minutes |
-| `./render.sh hd` | `window-seat-hd.mp4`, 1920 x 1080 | about 3 hours |
+| `./render.sh hd` | `window-seat-hd.mp4`, 1920 x 1080 | about 4 hours |
 | `./render.sh` | `window-seat-4k.mp4`, 3840 x 2160 | about 5½ hours |
 | `./render.sh vertical` | `window-seat-vertical.mp4`, 1080 x 1350 with a caption, opening with the 3D models | about 30 minutes, after the 4K film |
 | `./render.sh frame 2790` | `frame-2790.png`, one 4K frame of the 3,003 | under a minute, once the scene is built |
@@ -160,7 +160,7 @@ Then a C++ program, [`src/film`](src/film), makes each frame in the order that l
 2. **[Spray](src/film/spray.h).** The wheels and the jets throw water off the runway. It hangs in the air and is left behind.
 3. **Wing.** The passes are mixed to match the light at that moment, then bent to follow the camera and the flex of the wing.
 4. **Lens blur.** The phone's aperture is 3.85 mm wide. The size of every blurred light follows from that.
-5. **Rain.** Thousands of drops are [simulated](src/film/rain.h) on the outer pane. Running drops leave tracks, which drain and break into beads in their own time. Every drop and every track is [traced as a small lens](src/film/water.h), at up to 24 moments of each exposure.
+5. **Rain.** Thousands of drops are [simulated](src/film/rain.h) on the outer pane. Running drops leave tracks, which drain and break into beads in their own time. Every drop and every track is [traced as a small lens](src/film/water.h), at up to 96 moments of each exposure.
 6. **[Window](src/film/window.h).** The moulded surround is lit by what is outside it.
 7. **Camera.** Bloom, flare, late exposure, white balance, local tone mapping and grain.
 

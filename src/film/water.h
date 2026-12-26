@@ -262,12 +262,16 @@ struct Water {
     }
   };
 
-  // how many moments of the exposure it takes to turn the fastest drop into a streak without gaps
-  int moments(int most) const {
+  // How many moments of the exposure it takes to turn the fastest drop into a streak without gaps. When the pane is
+  // far out of focus and the sun is out, every glint in a drop becomes a bright disc, and those have to sit much
+  // closer.
+  int moments(bool sharp, bool sunny) const {
+    const float pixel = 1000 * (PANE_Y - C.p.y) / C.fl * C.W / 3840;  // mm, in a picture 3840 wide
     int n = 2;
     for (const Runner& h : rain.runners)
-      if (!h.past.empty()) n = max(n, (int)ceilf(h.speed * Rain::SHUTTER / (1.1f * h.past.back().size)));
-    return min(n, most);
+      if (!h.past.empty())
+        n = max(n, (int)ceilf(h.speed * Rain::SHUTTER / (sharp || !sunny ? 1.1f * h.past.back().size : 6 * pixel)));
+    return min(n, sharp ? 24 : sunny ? 96 : 8);
   }
 
   // Premultiplied RGBA of all the water. Tiles without movement are drawn once, with SS x SS samples in every pixel.

@@ -812,7 +812,7 @@ struct Film {
       return (k == Water::DROP ? s.dome : k == Water::TRACK ? s.glow : s.soft)(d);
     };
     water.draw(outside, scale > .6f ? 2 : 3, s.water.d, s.cabin,
-               metering ? 1 : water.moments(s.focus > 1.5f ? 24 : 8));
+               metering ? 1 : water.moments(s.focus > 1.5f, s.sunThrough > .05f));
     // the pane is at an angle to the lens, so it is not equally sharp from side to side
     const float pane = PANE_Y - s.cam.p.y;
     auto radius = [&](int x, int y) { return s.blur(s.cam.through(x + .5f, y + .5f).y / pane); };
@@ -1046,11 +1046,12 @@ struct Film {
     snprintf(number, sizeof(number), "-%04d.mp4", first);
     const string done = folder + "/" + name + number, part = folder + "/part-" + name + number;
     if (access(done.c_str(), F_OK) == 0) return true;
-    snprintf(text, sizeof(text),
-             "ffmpeg -v error -y -f rawvideo -pix_fmt rgb24 -s %dx%d -r %d -i - -c:v libx264 -preset veryfast -crf 20.5 "
-             "-profile:v high -vf scale=out_color_matrix=bt709:out_range=tv,format=yuv420p -colorspace bt709 "
-             "-color_primaries bt709 -color_trc bt709 -color_range tv '%s'",
-             W, H, FPS, part.c_str());
+    snprintf(
+        text, sizeof(text),
+        "ffmpeg -v error -y -f rawvideo -pix_fmt rgb24 -s %dx%d -r %d -i - -c:v libx264 -preset veryfast -crf 20.5 "
+        "-profile:v high -vf scale=out_color_matrix=bt709:out_range=tv,format=yuv420p -colorspace bt709 "
+        "-color_primaries bt709 -color_trc bt709 -color_range tv '%s'",
+        W, H, FPS, part.c_str());
     FILE* encoder = popen(text, "w");
     if (!encoder) return false;
     const double start = now();
