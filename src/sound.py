@@ -81,34 +81,38 @@ air = (airspeed / 75) ** 1.3 * curve((0, 1), (CLOUD_ACT + 14, 1), (CLOUD_ACT + 1
 # the air conditioning never stops, and carries the quiet parts
 vents = curve((0, 0.68), (T_SPOOL, 0.68), (T_SPOOL + 7, 0.90))
 
-for lo, hi, gain, alike, amount in [
-    (32, 70, 0.34, 0.95, thrust),
-    (70, 150, 0.50, 0.90, thrust),
-    (150, 320, 0.52, 0.75, 0.55 * thrust + 0.45 * air),
-    (320, 700, 0.46, 0.55, 0.34 * thrust + 0.44 * air + 0.24 * vents),
-    (700, 1500, 0.31, 0.35, 0.20 * thrust + 0.46 * air + 0.38 * vents),
-    (1500, 3200, 0.19, 0.20, 0.50 * air + 0.52 * vents),
-    (3200, 7000, 0.082, 0.12, 0.46 * air + 0.58 * vents),
-    (7000, 14000, 0.026, 0.05, 0.46 * air + 0.58 * vents),
-]:
-    mix += 0.60 * gain * amount * (1 + 0.08 * slow(0.15, 1.2, int(lo))) * hiss(lo, hi, alike)
+# A jet does not hum, it tears the air. The roar rises and falls many times a second, and that carries the weight of the
+# deep end up to where a small speaker can still play it.
+tearing = band(rng.standard_normal(N), 5, 26, 1)
+tearing = np.clip(1 + 0.42 * tearing / tearing.std(), 0.15, 2.4)
 
-# --- two engines, a hair apart in speed so that they beat against each other ----------------------------------------
+for lo, hi, gain, alike, amount in [
+    (28, 60, 0.62, 0.97, thrust),
+    (60, 120, 0.95, 0.92, 0.90 * thrust + 0.10 * air),
+    (120, 260, 0.95, 0.80, 0.68 * thrust + 0.32 * air),
+    (260, 560, 0.66, 0.60, 0.52 * thrust + 0.34 * air + 0.18 * vents),
+    (560, 1150, 0.34, 0.40, 0.34 * thrust + 0.36 * air + 0.28 * vents),
+    (1150, 2400, 0.130, 0.25, 0.44 * air + 0.50 * vents),
+    (2400, 5000, 0.050, 0.15, 0.40 * air + 0.58 * vents),
+    (5000, 12000, 0.018, 0.05, 0.40 * air + 0.58 * vents),
+]:
+    rough = 1 + (tearing - 1) * thrust * (hi < 1200)
+    mix += 0.52 * gain * amount * rough * (1 + 0.08 * slow(0.15, 1.2, int(lo))) * hiss(lo, hi, alike)
+
+# --- two big, slow fans, a hair apart in speed so that they beat against each other ----------------------------------
 fan = curve(
-    (0, 23), (T_SPOOL, 23), (T_SPOOL + 1.9, 47), (T_SPOOL + 2.8, 50), (T_SPOOL + 5.4, 78),
-    (T_CLIMB, 79), (T_CLIMB + 3, 74.5), (CLOUD_ACT + 14.5, 75), (CLOUD_ACT + 18.5, 71.5), (TL.DURATION, 71),
+    (0, 13), (T_SPOOL, 13), (T_SPOOL + 1.9, 30), (T_SPOOL + 2.8, 32), (T_SPOOL + 5.4, 52),
+    (T_CLIMB, 52.5), (T_CLIMB + 3, 49), (CLOUD_ACT + 14.5, 49.5), (CLOUD_ACT + 18.5, 47), (TL.DURATION, 46.5),
 )  # fmt: skip
-for engine, (offset, pan) in enumerate([(0, 0.62), (0.37, 0.38)]):
-    turn = 2 * np.pi * np.cumsum(fan + offset + 0.12 * slow(0.1, 0.6, 40 + engine)) / RATE
+for engine, (offset, pan) in enumerate([(0, 0.62), (0.31, 0.38)]):
+    turn = 2 * np.pi * np.cumsum(fan + offset + 0.10 * slow(0.1, 0.6, 40 + engine)) / RATE
     y = np.zeros(N)
-    for k, a in [(1, 0.50), (2, 0.42), (3, 0.24), (4, 0.46), (5, 0.32), (6, 0.35), (7, 0.27), (8, 0.31), (9, 0.19),
-                 (10, 0.23), (11, 0.14), (12, 0.17), (13, 0.11), (14, 0.12), (16, 0.07)]:  # fmt: skip
+    for k in range(1, 20):
         saw = thrust**1.6 if k > 4 else thrust  # the buzz only comes with power
-        y += a * saw * (1 + 0.22 * slow(0.3, 2, 60 + k + engine * 20)) * np.sin(k * turn + rng.uniform(0, 6.28))
-    whine = 0.056 * np.sin(turn * 34) + 0.028 * np.sin(turn * 37 + 1) + 0.014 * np.sin(turn * 68)
-    y = 0.52 * y + whine * (0.30 + 0.70 * np.sqrt(thrust)) * curve(
-        (0, 1), (CLOUD_ACT + 14.5, 1), (CLOUD_ACT + 18.5, 0.55), (99, 0.5)
-    )
+        a = 0.62 / k**0.62 * (1.25 if k % 2 == 0 else 0.85)
+        y += a * saw * (1 + 0.25 * slow(0.3, 2, 60 + k + engine * 30)) * np.sin(k * turn + rng.uniform(0, 6.28))
+    blades = 0.020 * np.sin(turn * 20) + 0.010 * np.sin(turn * 22 + 1)
+    y = 0.44 * y + blades * (0.30 + 0.70 * np.sqrt(thrust))
     mix[0] += y * pan
     mix[1] += y * (1 - pan)
 
@@ -117,6 +121,8 @@ v = np.clip(speed / 75, 0, 1.1)
 shake = 1 + 0.40 * slow(2, 7, 91)
 mix += (0.85 * hiss(16, 48, 1) + 0.50 * hiss(48, 110, 1)) * shake * rolling * v * 0.95
 mix += 0.20 * hiss(180, 950, 0.5) * rolling * v**1.4 * shake
+splash = np.clip(slow(1.2, 5, 97) - 0.2, 0, 2.5)  # water from the wheels hits the belly in gusts
+mix += 0.13 * hiss(350, 2600, 0.6) * rolling * ease(12, 45, speed) * splash
 travelled = np.cumsum(speed) / RATE
 for metre in np.arange(1.5, travelled[-1], 15.0):
     i = int(np.searchsorted(travelled, metre))
@@ -231,10 +237,13 @@ chime(CLOUD_ACT - 0.9, 659.26, 0.17)  # someone further back calls the crew
 chime(CLOUD_ACT + 21.1, 587.33, 0.30)  # seat-belt sign
 
 # ---------------------------------------------------------------------------------------------------------------
-# the phone's microphone: little below 80 Hz, some presence, and automatic gain that evens things out
+# the phone's microphone: little below 40 Hz, some presence, and automatic gain that evens things out
 # ---------------------------------------------------------------------------------------------------------------
-mix = np.stack([band(x, 62, RATE, 2) for x in mix])
-mix += 0.35 * np.stack([band(x, 1400, 5200, 1) for x in mix])
+mix = np.stack([band(x, 38, RATE, 2) for x in mix])
+mix += 0.10 * np.stack([band(x, 1400, 4500, 1) for x in mix])
+# overtones of the deep end, for ears and speakers that cannot reach it
+deep = np.stack([band(x, 38, 130) for x in mix])
+mix += 0.55 * np.stack([band(np.tanh(2.2 * x) - np.tanh(2.2 * x).mean() + 0.5 * np.abs(x), 110, 620) for x in deep])
 level = np.sqrt(
     np.maximum(sosfilt(butter(1, 1.1 / (RATE / 2), output="sos"), (band(mix.mean(0), 300, 6000)) ** 2), 1e-9)
 )
@@ -256,8 +265,8 @@ def loudness(x):
     return -0.691 + 10 * np.log10(p[-0.691 + 10 * np.log10(p) > gate].mean())
 
 
-for _ in range(3):  # to -15 LUFS, with soft peaks
-    mix *= 10 ** ((-15 - loudness(mix)) / 20)
+for _ in range(3):  # to -14 LUFS, with soft peaks
+    mix *= 10 ** ((-14 - loudness(mix)) / 20)
     mix = np.where(np.abs(mix) < 0.5, mix, np.sign(mix) * (0.5 + 0.32 * np.tanh((np.abs(mix) - 0.5) / 0.32)))
 fade = np.minimum(1, (t + LEAD) / 0.03) * np.clip((TL.DURATION - t) / 0.35, 0, 1) ** 0.5
 mix = (mix * fade)[:, : int((LEAD + TL.DURATION) * RATE)]

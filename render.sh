@@ -88,22 +88,15 @@ if [ "$mode" = frame ]; then
   exit
 fi
 
-# The film itself, in segments of two seconds. A segment only gets its final name once it is complete.
-size=$("$python" -c "print('%dx%d' % (3840 * $scale, 2160 * $scale))")
+# The film itself, in segments of two seconds that are encoded once and for all
+if ! build/film $scale segments "$work/segments" "$name" 2>"$work/log.txt"; then
+  echo "The film could not be rendered:"
+  tail -20 "$work/log.txt"
+  exit 1
+fi
 frames=$("$python" -c "import sys; sys.path.insert(0, 'src'); import timeline; print(timeline.FRAMES)")
 list="$work/segments/$name.txt"
-: >"$list"
-for ((a = 0; a < frames; a += 60)); do
-  b=$((a + 60 < frames ? a + 60 : frames))
-  file=$(printf '%s-%04d.mp4' "$name" "$a")
-  echo "file '$file'" >>"$list"
-  step "Film: seconds $((a / 30)) to $((b / 30))" "segments/$file" bash -o pipefail -c "
-    build/film $scale seq $a $b |
-      ffmpeg -v error -y -f rawvideo -pix_fmt rgb24 -s $size -r 30 -i - -c:v libx264 -preset veryfast -crf 12 \
-        -pix_fmt yuv420p -vf scale=out_color_matrix=bt709:out_range=tv -colorspace bt709 -color_primaries bt709 \
-        -color_trc bt709 -color_range tv '$work/segments/part-$file' &&
-    mv '$work/segments/part-$file' '$work/segments/$file'"
-done
+for ((a = 0; a < frames; a += 60)); do printf "file '%s-%04d.mp4'\n" "$name" "$a"; done >"$list"
 
 out="window-seat-$mode.mp4"
 if [ "$mode" = vertical ]; then
@@ -120,7 +113,6 @@ if [ "$mode" = vertical ]; then
   echo "$out"
   exit
 fi
-ffmpeg -v error -y -f concat -safe 0 -i "$list" -i "$work/sound.wav" -map 0:v -map 1:a -c:v libx264 -preset medium \
-  -crf 22 -profile:v high -pix_fmt yuv420p -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv \
-  -c:a aac -b:a 256k -movflags +faststart "$out"
+ffmpeg -v error -y -f concat -safe 0 -i "$list" -i "$work/sound.wav" -map 0:v -map 1:a -c:v copy -c:a aac -b:a 256k \
+  -movflags +faststart "$out"
 echo "$out"

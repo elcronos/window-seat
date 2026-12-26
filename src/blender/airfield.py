@@ -269,7 +269,10 @@ glass = material("glass", (0.05, 0.07, 0.085), 0.08, (1, 0.86, 0.62), 0.10)
 lit = material("lit", (0.5, 0.5, 0.5), 0.5, (1, 0.80, 0.52), 2.6)
 rooms = [
     material("room%d" % i, (0.5, 0.5, 0.5), 0.5, c, e)
-    for i, (c, e) in enumerate([((1, 0.82, 0.56), 2.4), ((1, 0.90, 0.74), 1.7), ((0.95, 0.96, 0.90), 1.15)])
+    for i, (c, e) in enumerate(
+        [((1, 0.80, 0.52), 0.8), ((0.95, 0.96, 0.90), 1.15), ((1, 0.90, 0.74), 1.7), ((1, 0.82, 0.56), 2.4)]
+        + [((1, 0.88, 0.68), 3.1)]
+    )
 ]
 dark = material("dark", (0.03, 0.03, 0.03), 0.6)
 sign_yellow = material("sign_yellow", (0.8, 0.6, 0.05), 0.5, (1, 0.72, 0.08), 3.2)
@@ -306,24 +309,92 @@ for k, x in enumerate((206, 270, 676, 740, 1372, 1436)):  # taxiway signs
 for i, c in enumerate((WARM, WARM, RED, RED)):  # approach slope lights
     lamp((420, 36 + i * 9, 0.6), c, 0.9 if c == WARM else 0.8, 30, globe=(0.22, 230))
 
-# terminal, piers and control tower
+# ---- buildings ----
+dice = np.random.default_rng(8)  # for the details, so that adding some does not move the rest of the airfield
+frame = material("frame", (0.10, 0.105, 0.115), 0.4)
+shutter = [material("shutter%d" % i, c, 0.5) for i, c in enumerate([(0.24, 0.25, 0.27), (0.17, 0.19, 0.22)])]
+inside = [material("inside%d" % i, (0.5, 0.5, 0.5), 0.5, (0.93, 0.97, 1.0), e) for i, e in enumerate((0.22, 0.75))]
+
+
+def window(x0, x1, z0, z1, y, m, panes=2, sill=None):
+    """Glass in a wall that faces the runway, in a frame that stands out from it. sill: height of a crossbar."""
+    add([(x0, y - 0.05, z0), (x1, y - 0.05, z0), (x1, y - 0.05, z1), (x0, y - 0.05, z1)], [(0, 1, 2, 3)], m)
+    for x in np.linspace(x0, x1, panes + 1):
+        box(x - 0.13, x + 0.13, y - 0.3, y, z0 - 0.13, z1 + 0.13, frame)
+    for z in (z0, z1) if sill is None else (z0, sill, z1):
+        box(x0, x1, y - 0.3, y, z - 0.13, z + 0.13, frame)
+
+
+# Terminal. A room is lit or not, and has one window per bay of ten metres, with a solid pier between them.
 box(40, 640, 338, 392, 0, 17, wall[0])
-for floor, (z0, z1, busy) in enumerate(((1.2, 4.2, 0.35), (6.0, 9.4, 0.80), (10.6, 14.2, 0.55))):
+for floor, busy in enumerate((0.35, 0.80, 0.55)):
     room = 0
-    while room < 118:  # rooms of a few bays each share one light level
+    while room < 118:
         bays, level = int(rng.integers(2, 9)), rng.random()
-        m = rooms[int(rng.integers(3))] if level < busy else glass
-        for i in range(room, min(118, room + bays)):
-            box(43 + i * 5, 47.3 + i * 5, 337.4, 338.1, z0, z1, m)
+        light = int(rng.integers(3)) if level < busy else None
+        for i in range(room + room % 2, min(118, room + bays), 2):
+            x = 42 + i * 5
+            own = dice.random()  # people switch lamps on and off, and lower blinds
+            m = glass if light is None or own < 0.10 else rooms[min(4, light + int(own * 3))]
+            if floor == 0 and own < 0.62:  # the ground floor is mostly baggage doors
+                box(x + 1, x + 7, 337.8, 338, 0, 4.4, shutter[int(own * 9) % 2])
+            elif floor == 0:
+                window(x + 1.2, x + 6.4, 0.9, 4.1, 338, m)
+            elif floor == 1:
+                window(x + 0.6, x + 7.0, 6.6, 11.6, 338, m, 3, 9.9)
+                if own > 0.86:
+                    box(x + 0.6, x + 7.0, 337.8, 337.94, 11.6 - 5 * (own - 0.62), 11.6, wall[3])
+            else:
+                window(x + 1.0, x + 3.0, 13.6, 15.5, 338, m, 1)
+                window(x + 4.6, x + 6.6, 13.6, 15.5, 338, m if own > 0.3 else glass, 1)
         room += bays
 box(25, 655, 328, 396, 17, 18.4, roof[0])
-box(764, 776, 356, 368, 0, 46, wall[0])
+for x in np.arange(52, 640, 10):  # columns under the edge of the roof
+    box(x - 0.35, x + 0.35, 329.4, 330.1, 0, 17, wall[0])
+for x in np.arange(70, 620, 46):  # plant on the roof
+    x, w = x + dice.uniform(0, 26), dice.uniform(5, 15)
+    box(x, x + w, 350, 360, 18.4, 18.4 + dice.uniform(1.6, 4.2), wall[1])
+box(296, 384, 334, 392, 18.4, 25.5, wall[0])  # the main hall stands higher
+for i in range(8):
+    window(299.4 + i * 10.6, 306.2 + i * 10.6, 20.0, 24.2, 334, rooms[2 + (i * 5) % 3], 3)
+box(292, 388, 330, 394, 25.5, 26.6, roof[0])
+box(764, 776, 356, 368, 0, 46, wall[0])  # control tower
+for z in range(5, 44, 6):
+    window(767.6, 772.4, z, z + 2.6, 356, rooms[1] if dice.random() < 0.6 else glass)
 box(759.5, 780.5, 351.5, 372.5, 46, 51, glass)
+for x in np.linspace(759.5, 780.5, 8):
+    box(x - 0.15, x + 0.15, 351.2, 351.5, 46, 51, frame)
 box(758, 782, 350, 374, 51, 53, roof[0])
 lamp((770, 362, 57), RED, 26, 16, blink=(1.5, 0.5, 0.2), globe=(0.16, 200))
-for i, x in enumerate((880, 990, 1105, 1215)):  # hangars
-    box(x, x + 88, 345, 430, 0, 24, wall[1 - i % 2])
-    box(x + 8, x + 80, 344.4, 345.1, 0, 18, roof[0] if i % 2 else dark)
+
+# Hangars: sliding doors with windows in them, daylight strips above, offices in between. One of them is open.
+OPEN = 990
+for i, x in enumerate((880, 990, 1105, 1215)):
+    m = wall[1 - i % 2]
+    if x == OPEN:
+        for a, b, z0, z1 in ((0, 8, 0, 24), (80, 88, 0, 24), (8, 80, 18, 24)):
+            box(x + a, x + b, 345, 430, z0, z1, m)
+        box(x + 8, x + 80, 424, 430, 0, 18, inside[0])
+        for k in range(3):  # rows of lamps under its roof
+            for a in range(12, 78, 11):
+                quad(x + a, x + a + 6, 360 + 20 * k, 363 + 20 * k, 17.6, inside[1])
+    else:
+        box(x, x + 88, 345, 430, 0, 24, m)
+    for k in range(8):
+        if x == OPEN and 2 <= k <= 5:
+            continue
+        a = x + 8 + 9 * k
+        box(a + 0.15, a + 8.85, 344.2 + 0.4 * (k % 2), 345, 0, 18, shutter[i % 2])
+        window(a + 1.9, a + 7.1, 9.2, 12.4, 344.2 + 0.4 * (k % 2), inside[k * (i + 2) % 3 % 2], 2)
+    for k in range(9):
+        window(x + 4.2 + 9 * k, x + 11.0 + 9 * k, 19.6, 22.4, 345, inside[0], 3)
+    if i < 3:  # offices
+        a, b = x + 88, (990, 1105, 1215)[i]
+        box(a, b, 352, 380, 0, 10.4, wall[0])
+        for z in (1.4, 6.4):
+            for k in range(int((b - a - 2) / 7)):
+                lit_up = dice.random() < 0.6
+                window(a + 2 + 7 * k, a + 6.2 + 7 * k, z, z + 2.3, 352, rooms[int(dice.integers(4))] if lit_up else glass)
 for x in np.arange(-130, 1320, 75):  # flood-light masts
     box(x - 0.18, x + 0.18, 331.8, 332.2, 0, 22, roof[0])
     for dx in (0, 1.2):
@@ -370,11 +441,10 @@ def airliner(tail, cabin_lights=False):
             for a in np.linspace(0, 2 * math.pi, 14, endpoint=False)
         ]
         parts.append((e, [(k, (k + 1) % 14, 14 + (k + 1) % 14, 14 + k) for k in range(14)], skin))
-        if cabin_lights:
-            for x in np.arange(-11.5, 12.5, 0.55):
-                y = s * 1.99
-                q = [(x, y, 4.15), (x + 0.26, y, 4.15), (x + 0.26, y, 4.52), (x, y, 4.52)]
-                parts.append((q, [(0, 1, 2, 3)], lit))
+        for x in np.arange(-11.5, 12.5, 0.55):  # cabin windows
+            y = s * 1.99
+            q = [(x, y, 4.15), (x + 0.26, y, 4.15), (x + 0.26, y, 4.52), (x, y, 4.52)]
+            parts.append((q, [(0, 1, 2, 3)], lit if cabin_lights else dark))
     return parts
 
 

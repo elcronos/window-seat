@@ -14,14 +14,14 @@ Every frame and every sound comes from the code in this repository. There are no
 | Time | What happens |
 | --- | --- |
 | 0:00 to 0:06 | Parked on the runway. Drops grow, merge and run down the glass. An airliner taxis past. |
-| 0:06 to 0:35 | The take-off roll. As speed builds, the drops turn and get blown backwards. |
+| 0:06 to 0:35 | The take-off roll. As speed builds, the wheels throw up spray, and the drops turn into streaks that are torn across the window. |
 | 0:35 to 1:03 | The climb over hangars, traffic, houses and a river, until the rain hides them. |
 | 1:03 to 1:28 | Inside the cloud. Autofocus loses the glass and finds the wing, and the wing tip fades in and out. |
 | 1:28 to 1:40 | Sunset above the clouds. The plane banks and the light sweeps along the wing. |
 
 The numbers are those of a real airliner. It lifts off at 140 knots after 28 seconds on the runway, and climbs at 3,300 ft per minute. The cloud starts at 1,400 ft and ends at 2,800 ft, so it takes 53 seconds to get from the ground to the sun.
 
-[Render it](#render-it) · [The prompt](#the-prompt) · [How it works](#how-it-works) · [Change it](#change-it)
+[Render it](#render-it) · [The prompt](#the-prompt) · [How it works](#how-it-works) · [Change it](#change-it) · [Version 2](#version-2)
 
 ## Render it
 
@@ -74,9 +74,10 @@ filming on my phone from a window seat while the plane takes off in the rain.
             the wing, the terminal and the lights behind it are soft. Drops
             grow, merge and run down the glass. An airliner taxis past.
   6-35 s    The engines spool up, the brakes come off, and we do the full
-            take-off roll. As speed builds, the drops turn and get blown
-            backwards across the glass. Runway lights flick past. The wing
-            starts to lift.
+            take-off roll. As speed builds, the drops turn into thin streaks
+            that are torn backwards across the glass, and white spray from the
+            wheels drifts past under the wing. Runway lights flick past. The
+            wing starts to lift.
   35-63 s   We climb at a realistic 3,300 ft per minute. Hangars, a road with
             traffic, houses, street lights and a river get smaller below us
             and slowly fade into the rain. The cloud base is at 1,400 ft.
@@ -96,9 +97,15 @@ RULES
   second roll. Never rush the climb: work out how high we are at every moment
   and show only what you would see from there. The wing droops when parked and
   bends up as it takes the load.
-- Rain is a simulation. Drops stick until gravity or wind can move them, sweep
-  up what is in their way and leave small beads behind. Every drop is a lens
-  that shows the real view outside, upside down.
+- Rain is a simulation. Drops stick until gravity or wind can move them, and
+  sweep up what is in their way. No two look the same. Parked, they crawl. At
+  140 knots they cross the window in a fraction of a second. Each one leaves a
+  wet track that belongs to the glass: it stays when the drop has gone, thins
+  out and breaks into beads. Nothing vanishes from one frame to the next. Every
+  drop is a lens that shows the real view outside, upside down.
+- Wheels on a wet runway throw up spray, until they leave the ground.
+- No building is a plain box, even out of focus. The terminal and the hangars
+  have windows, frames and doors, and some rooms are lit.
 - Clouds need real multiple scattering, so that they glow near the sun and
   stay soft in the shade.
 - The phone is part of the scene. Give it hand shake, depth of field from its
@@ -106,8 +113,9 @@ RULES
   balance that react late, bloom, flare, local tone mapping and grain.
 - Sound follows the same timeline as the picture: rain on the roof, engines
   spooling up, runway joints that come faster and faster, landing gear, cabin
-  chimes. It must be clear on a phone speaker from the first second to the
-  last.
+  chimes. The engines are big, so their roar is deep and rough, without a
+  whistle on top. It must still be clear on a phone speaker from the first
+  second to the last.
 
 ALSO MAKE A VERTICAL VERSION
 4:5, 1080 x 1350, with a caption under the picture that says it is a 3D
@@ -149,11 +157,12 @@ Blender does the parts it is best at, once:
 Then a C++ program, [`src/film`](src/film), makes each frame in the order that light travels:
 
 1. **Outside.** The airfield, or the cloud deck. [Clouds](src/clouds) are a volume 8 km across. The light that bounces around inside it is worked out in advance by following 160 million photons.
-2. **Wing.** The passes are mixed to match the light at that moment, then bent to follow the camera and the flex of the wing.
-3. **Lens blur.** The phone's aperture is 3.85 mm wide. The size of every blurred light follows from that.
-4. **[Rain](src/film/rain.h).** Thousands of drops are simulated on the outer pane. Each one is traced as a small lens.
-5. **[Window](src/film/window.h).** The moulded surround is lit by what is outside it.
-6. **Camera.** Bloom, flare, late exposure, white balance, local tone mapping and grain.
+2. **[Spray](src/film/spray.h).** The wheels and the jets throw water off the runway. It hangs in the air and is left behind.
+3. **Wing.** The passes are mixed to match the light at that moment, then bent to follow the camera and the flex of the wing.
+4. **Lens blur.** The phone's aperture is 3.85 mm wide. The size of every blurred light follows from that.
+5. **Rain.** Thousands of drops are [simulated](src/film/rain.h) on the outer pane. Running drops leave tracks, which drain and break into beads in their own time. Every drop and every track is [traced as a small lens](src/film/water.h), at up to 24 moments of each exposure.
+6. **[Window](src/film/window.h).** The moulded surround is lit by what is outside it.
+7. **Camera.** Bloom, flare, late exposure, white balance, local tone mapping and grain.
 
 [`src/sound.py`](src/sound.py) builds the sound from noise and sine waves on the same timeline.
 
@@ -168,12 +177,28 @@ These are the same models without the light, as a 3D artist would see them while
 | To change | Edit | Then delete these from `work/` |
 | --- | --- | --- |
 | When things happen | the beats at the top of `src/timeline.py` | `outside`, `readings.f32`, `white.f32`, `sound*.wav`, `segments`, `viewport` |
-| The rain | `src/film/rain.h` | `segments`, `viewport` |
-| The airfield | `src/blender/airfield.py` | `outside`, `segments`, `viewport` |
+| The rain | `src/film/rain.h`, `src/film/water.h` | `segments`, `viewport` |
+| The spray | `src/film/spray.h` | `readings.f32`, `white.f32`, `segments` |
+| The airfield | `src/blender/airfield.py` | `outside`, `readings.f32`, `white.f32`, `segments`, `viewport` |
 | The sound | `src/sound.py` | `sound*.wav` |
 | The caption of the vertical version | the top of `src/vertical.py` | nothing |
 
 Use `./render.sh frame 900` to check one frame before you render the film again. Frame 900 is at 30 seconds.
+
+## Version 2
+
+People who watched the first version found six mistakes in it. All six were real, and version 2 fixes them.
+
+| What was wrong | What changed |
+| --- | --- |
+| A drop took its whole trail with it when it left the window | A track now stays on the glass, drains and breaks into beads |
+| All running drops had the same outline | Each one has its own size, width, taper, wobble and path |
+| At speed, drops swam across the window instead of being torn across it | They are six to seven times faster, and leave thin streaks |
+| The airport buildings had no windows | The terminal, tower, hangars and offices have windows, frames and doors. One hangar is open |
+| No water came off the wet runway | The wheels and the jets throw up spray until the plane lifts off |
+| The engines were too high-pitched for a plane of this size | The roar is almost an octave deeper, and a whistle at 2.7 kHz is gone |
+
+The first version is still in the [history](https://github.com/elcronos/window-seat/tree/52fff1c).
 
 ## License
 

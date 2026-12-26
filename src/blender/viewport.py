@@ -4,7 +4,7 @@
 
 The models, the raindrops and the camera are the ones of the film, so every picture lines up with the finished frame.
 The clouds are a volume and have no surface: here they get one, where the density field crosses a threshold.
-Needs the water of the shot first: build/film 1 drops <folder> <first> <end>. vertical.py runs all of it.
+Needs the water of the shot first: build/film 1 water <first> <end>. render.sh vertical runs all of it.
 """
 
 import math
@@ -231,14 +231,16 @@ def rain(frame, left, right):
         count += len(dome) * each
     for _ in range(trails):
         n = int(np.frombuffer(raw, "i4", 1, at)[0])
-        contact = float(np.frombuffer(raw, "f4", 1, at + 4)[0])
-        path = np.frombuffer(raw, "f4", n * 3, at + 8).reshape(n, 3)  # u, v, half width
-        at += 8 + n * 12
+        path = np.frombuffer(raw, "f4", n * 4, at + 4).reshape(n, 4)  # u, v, half width, steepness
+        at += 4 + n * 16
+        if FEW and n > 8:
+            path = path[np.linspace(0, n - 1, n // 6 + 4).round().astype(int)]
+            n = len(path)
         along = np.gradient(path[:, :2], axis=0)
         along /= np.linalg.norm(along, axis=1)[:, None] + 1e-6
         k, w = np.linspace(-1, 1, 7), path[:, 2:3]
         ribbon = np.stack([path[:, :1] - along[:, 1:] * w * k, path[:, 1:2] + along[:, :1] * w * k,
-                           np.tan(contact / 2) * w * (1 - k * k)], -1)  # fmt: skip
+                           path[:, 3:4] * w * (1 - k * k)], -1)  # fmt: skip
         i = np.arange(n * 7).reshape(n, 7) + count
         a, b, c, d = i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]
         verts.append(ribbon.reshape(-1, 3))

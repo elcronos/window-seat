@@ -1,22 +1,24 @@
 // The film camera. Every frame is put together in the order light travels:
 //
-//   airfield or cloud deck > wing > lens blur > rain on the pane > window and cabin > lens > sensor
+//   airfield or cloud deck > spray > wing > lens blur > rain on the pane > window and cabin > lens > sensor
 //
 // Usage, from the root of the repository:
 //   film <scale> still <name%04d.ppm> <frame> [frame ...]   single frames
-//   film <scale> seq <first> <end>                          raw RGB frames on stdout, for ffmpeg
+//   film <scale> segments <folder> <name>                   the film as <name>-0000.mp4, <name>-0060.mp4, ...
 //   film <scale> meter                                      light readings, for exposure.py
 //   film 1 water <first> <end>                              raindrops as numbers, for viewport.py
 // Scale 1 is 3840 x 2160.
 #include <unistd.h>
 
 #include "image.h"
-#include "rain.h"
+#include "spray.h"
+#include "water.h"
 #include "window.h"
 #include "wing.h"
 
 static const V3 HAZE_COLOR(.70f, .775f, .86f);
 static const float OVERCAST = .86f;                   // brightness of the rainy afternoon
+static const V3 SPRAY(.90f, .945f, .99f);             // water in the air, under a white sky
 static const V3 BELOW(.20f, .22f, .24f);              // the rainy country under the cloud, seen through its base
 static const float FLIGHT_X = 3766, FLIGHT_Y = 7223;  // where the flight path crosses the cloud deck
 static const V3 STROBE_AT(-1.52f, 16.32f, .86f);      // wing-tip strobe, cabin frame, wing at its reference flex
@@ -24,27 +26,53 @@ static const float WING_FLEX = .62f;
 
 static inline float luma(V3 c) { return .3f * c.x + .6f * c.y + .1f * c.z; }
 
-// ---- display transform ----
+// ---- display transform: one row of pixels ----
+struct Development {
+  float exposure, red, green, blue;  // brightness and white balance
+  float contrast, grain;
+};
 static inline float filmic(float x) {
-  x = max(0.f, x);
+  x = x > 0 ? x : 0;
   return (x * (2.51f * x + .03f)) / (x * (2.43f * x + .59f) + .14f);
 }
 static inline float srgb(float x) {
-  x = sat(x);
-  return x <= .0031308f ? 12.92f * x : 1.055f * powf(x, 1 / 2.4f) - .055f;
+  x = x < 0 ? 0 : x > 1 ? 1 : x;
+  const float curve = 1.055f * powf(x, 1 / 2.4f) - .055f;
+  return x <= .0031308f ? 12.92f * x : curve;
 }
-static inline V3 display(V3 v, float saturation) {
-  float l = .2126f * v.x + .7152f * v.y + .0722f * v.z;
-  float h = smooth(.8f, 6.f, l) * .35f;  // highlights lose colour, as they do on a sensor
-  v = V3(mixf(v.x, l, h), mixf(v.y, l, h), mixf(v.z, l, h));
-  v = V3(filmic(v.x * .96f + v.y * .03f + v.z * .01f), filmic(v.x * .02f + v.y * .96f + v.z * .02f),
-         filmic(v.x * .01f + v.y * .04f + v.z * .95f));
-  l = .2126f * v.x + .7152f * v.y + .0722f * v.z;
-  return V3(srgb(l + (v.x - l) * saturation), srgb(l + (v.y - l) * saturation), srgb(l + (v.z - l) * saturation));
-}
-static inline float contrast(float x, float a) {
-  x = sat(x);
-  return x + (x * x * (3 - 2 * x) - x) * a;
+static inline float punch(float x, float amount) { return x + (x * x * (3 - 2 * x) - x) * amount; }
+static inline uint8_t level(float x) { return (uint8_t)(int)(x < 0 ? 0 : x > 255 ? 255 : x); }
+
+// light: linear colour. around: brightness of the surroundings, in stops. noise: five rows of random numbers.
+// Plain numbers and no branches, so that the compiler can work on sixteen pixels at a time.
+static void developRow(const float* __restrict light, const float* __restrict around, const float* __restrict noise,
+                       uint8_t* __restrict out, int W, float ry, Development d) {
+#pragma omp simd
+  for (int x = 0; x < W; x++) {
+    const float rx = (x + .5f) / W - .5f;
+    float a = around[x];
+    a = a < -7 ? -7 : a > 5 ? 5 : a;
+    const float k = d.exposure * powf(2.f, -.17f * (a + 1.6f)) * (1 - .42f * (rx * rx + ry * ry));  // with a vignette
+    float r = light[x * 3] * d.red * k, g = light[x * 3 + 1] * d.green * k, b = light[x * 3 + 2] * d.blue * k;
+    float l = .2126f * r + .7152f * g + .0722f * b, h = (l - .8f) / 5.2f;
+    h = h < 0 ? 0 : h > 1 ? 1 : h;
+    h = h * h * (3 - 2 * h) * .35f;  // highlights lose colour, as they do on a sensor
+    r += (l - r) * h;
+    g += (l - g) * h;
+    b += (l - b) * h;
+    const float R = filmic(r * .96f + g * .03f + b * .01f), G = filmic(r * .02f + g * .96f + b * .02f),
+                B = filmic(r * .01f + g * .04f + b * .95f);
+    l = .2126f * R + .7152f * G + .0722f * B;
+    r = punch(srgb(l + (R - l) * 1.05f), d.contrast);
+    g = punch(srgb(l + (G - l) * 1.05f), d.contrast);
+    b = punch(srgb(l + (B - l) * 1.05f), d.contrast);
+    l = .3f * r + .6f * g + .1f * b;
+    const float dark = l < .04f ? l * 25 : 1, amount = d.grain * (.55f + 1.1f * (1 - l) * dark);
+    const float even = noise[x] * amount * 1.9f, tint = noise[W + x] * amount * .55f;
+    out[x * 3] = level(255 * (r + even + tint) + noise[2 * W + x]);
+    out[x * 3 + 1] = level(255 * (g + even - tint * .3f) + noise[3 * W + x]);
+    out[x * 3 + 2] = level(255 * (b + even - tint * 1.1f) + noise[4 * W + x]);
+  }
 }
 
 // ---- the half-dome in front of the window, which is what a raindrop sees ----
@@ -113,11 +141,14 @@ struct Shot {
   float neutral;         // inside the cloud the phone's white balance hides the blue
   Camera cam;
   Axes air;
+  Spray spray;
   V3 eye, sun;       // position in the cloud deck; direction of the sun in the cabin frame
   float sunThrough;  // how much of the sun reaches the wing
   V3 sunlight, skylight;
   Image wing, window, picture, water;
-  Dome dome, soft;    // the view outside, with and without its lamps
+  // The view outside, as different water sees it: with every lamp as a point, for drops; with its lamps spread out a
+  // little, for the thin tracks, where a point would break up into dots; and without lamps, for what moves too fast.
+  Dome dome, glow, soft;
   V3 outside, cabin;  // average light from the window, and light in the cabin
   float farBlur;      // blur radius of the wing and everything beyond, pixels
   float sunX, sunY, sunOnLens;
@@ -254,6 +285,7 @@ struct Film {
     s.farBlur = s.focus < .2f ? 0 : s.blur(1 / 9.f);
     s.sunThrough = 0;
     s.skylight = V3(0, 0, 0);
+    if (s.airfield) s.spray.set(T, s.time);
     if (s.cloud) {
       for (int k = 0; k < 6; k++) {
         V3 q = s.eye + s.air.toWorld(V3(0, 2.4f * k, -.8f));
@@ -373,6 +405,7 @@ struct Film {
         }
     }
     const float ground = OVERCAST * (1 - s.inCloud), open = smooth(13.667f, 14.533f, s.clock);
+#pragma omp parallel for schedule(dynamic, 8)
     for (int y = 0; y < N; y++)
       for (int x = 0; x < N; x++) {
         int k = y * N + x;
@@ -380,6 +413,9 @@ struct Film {
         V3 far(0, 0, 0), near(0, 0, 0);
         if (s.airfield) {
           far += around.at(u, v) * ground;
+          const float a = 2 * u - 1, b = 1 - 2 * v, r = sqrtf(a * a + b * b) + 1e-9f,
+                      th = min(r, 1.f) * (float)M_PI / 2;
+          if (s.spray.any()) throughSpray(s, V3(a / r * sinf(th), cosf(th), b / r * sinf(th)), .5f, far);
           near += wingOvercast[k] * ground;
         }
         if (s.cloud) {
@@ -398,7 +434,7 @@ struct Film {
           if (x >= 0 && y >= 0 && x < N && y < N) s.dome.m[y * N + x] += s.sunlight * (i || j ? .5f : 3.2f);
         }
     }
-    s.soft = s.dome;
+    s.glow = s.soft = s.dome;
     if (s.airfield) {
       const V3 base(T.at(s.i, RUNWAY_X), 0, 3.7f + s.height);
       for (auto& l : lamps) {
@@ -409,8 +445,12 @@ struct Film {
         Dome::locate(norm(p), px, py);
         int x = (int)px, y = (int)py;
         if (x < 0 || y < 0 || x >= N || y >= N) continue;
-        s.dome.m[y * N + x] +=
-            l.color * (l.glint * facing(l, p, s) * 333.f / d2 * expf(-s.haze * sqrtf(d2)) * ground);
+        const V3 L = l.color * (l.glint * facing(l, p, s) * 333.f / d2 * expf(-s.haze * sqrtf(d2)) * ground);
+        s.dome.m[y * N + x] += L;
+        static const float spread[5] = {1 / 16.f, 4 / 16.f, 6 / 16.f, 4 / 16.f, 1 / 16.f};
+        for (int j = max(0, y - 2); j <= min(N - 1, y + 2); j++)
+          for (int i = max(0, x - 2); i <= min(N - 1, x + 2); i++)
+            s.glow.m[j * N + i] += L * (spread[j - y + 2] * spread[i - x + 2]);
       }
     }
     s.outside = V3(0, 0, 0);
@@ -421,6 +461,13 @@ struct Film {
     s.cabin = V3(.085f, .080f, .073f) * luma(s.outside) + V3(.016f, .0135f, .010f);
     if (s.sunThrough > 0) s.cabin += s.sunlight * .0022f;
   }
+  // put the spray in front of what is seen in this direction (cabin frame)
+  void throughSpray(const Shot& s, V3 d, float jitter, V3& L) const {
+    float through, shade;
+    s.spray.look(s.air.toWorld(s.cam.p) + V3(0, 0, Spray::EYE + s.height), s.air.toWorld(d), jitter, through, shade);
+    L = L * through + SPRAY * (OVERCAST * shade * (1 - through));
+  }
+
   // What Blender made of the airfield at frame i. Where it skipped frames, its two nearest pictures are blended.
   static Plate plate(const char* kind, int i, float aspect) {
     auto name = [&](int frame) {
@@ -609,6 +656,32 @@ struct Film {
     }
   }
 
+  // It is far out of focus, so one eighth of the size is plenty.
+  void drawSpray(Shot& s) const {
+    const int k = max(1, (int)roundf(8 * scale)), w = W / k, h = H / k;
+    Image small, full;
+    small.init(w, h, 2);
+#pragma omp parallel for schedule(dynamic, 2)
+    for (int y = 0; y < h; y++)
+      for (int x = 0; x < w; x++) {
+        float* o = small.at(x, y);
+        s.spray.look(s.air.toWorld(s.cam.p) + V3(0, 0, Spray::EYE + s.height),
+                     s.air.toWorld(s.cam.ray((x + .5f) * k, (y + .5f) * k)), jitterAt(s.i, x, y), o[0], o[1]);
+        o[1] *= 1 - o[0];
+      }
+    upsample(small, full, W, H);
+#pragma omp parallel for
+    for (int y = 0; y < H; y++) {
+      float* o = s.picture.at(0, y);
+      const float* p = full.at(0, y);
+      for (int x = 0; x < W; x++, o += 3, p += 2) {
+        o[0] = o[0] * p[0] + SPRAY.x * OVERCAST * p[1];
+        o[1] = o[1] * p[0] + SPRAY.y * OVERCAST * p[1];
+        o[2] = o[2] * p[0] + SPRAY.z * OVERCAST * p[1];
+      }
+    }
+  }
+
   void drawBeyond(Shot& s) const {
     s.picture.init(W, H, 3);
     if (s.cloud) drawCloudDeck(s);
@@ -641,6 +714,7 @@ struct Film {
           o[2] = o[2] * s.inCloud + L.z;
         }
       }
+      if (s.spray.any()) drawSpray(s);
     }
 #pragma omp parallel for
     for (int y = 0; y < H; y++) {
@@ -733,8 +807,12 @@ struct Film {
     s.water.W = W;
     s.water.H = H;
     s.water.C = 4;
-    int samples = s.focus > 1.5f && !metering ? 4 : 1;
-    rain.render(s.cam, s.dome, scale > .6f ? 2 : 3, s.water.d, s.cabin, samples);
+    const Water water(rain, s.cam);
+    auto outside = [&](V3 d, Water::Kind k) {
+      return (k == Water::DROP ? s.dome : k == Water::TRACK ? s.glow : s.soft)(d);
+    };
+    water.draw(outside, scale > .6f ? 2 : 3, s.water.d, s.cabin,
+               metering ? 1 : water.moments(s.focus > 1.5f ? 24 : 8));
     // the pane is at an angle to the lens, so it is not equally sharp from side to side
     const float pane = PANE_Y - s.cam.p.y;
     auto radius = [&](int x, int y) { return s.blur(s.cam.through(x + .5f, y + .5f).y / pane); };
@@ -849,19 +927,19 @@ struct Film {
     halve(a, b);
     halve(b, c);
     for (auto& v : c.d) v = min(v, 60.f);
-    Image tight = c, wide = c, f, g;
+    Image tight = c, wide = c, glow;
     gaussian(tight, max(1.f, 14 * scale));
     gaussian(wide, max(1.f, 46 * scale));
-    upsample(tight, f, W, H);
-    upsample(wide, g, W, H);
+    for (size_t k = 0; k < c.d.size(); k++) c.d[k] = tight.d[k] * .035f + wide.d[k] * .030f;
+    upsample(c, glow, W, H);
     const float gx = W - s.sunX, gy = H - s.sunY, degree = 1 / (s.cam.fl * D2R), gr = 17 * scale;
     const V3 E = SUNLIGHT * sun;
 #pragma omp parallel for
     for (int y = 0; y < H; y++) {
       float* o = s.picture.at(0, y);
-      const float *p = f.at(0, y), *q = g.at(0, y);
-      for (int x = 0; x < W; x++, o += 3, p += 3, q += 3) {
-        for (int k = 0; k < 3; k++) o[k] = o[k] * .935f + p[k] * .035f + q[k] * .030f;
+      const float* p = glow.at(0, y);
+      for (int x = 0; x < W; x++, o += 3, p += 3) {
+        for (int k = 0; k < 3; k++) o[k] = o[k] * .935f + p[k];
         if (sun <= .001f) continue;
         float dx = x + .5f - s.sunX, dy = y + .5f - s.sunY, th = hypotf(dx, dy) * degree, an = atan2f(dy, dx);
         float rays = 1 + (.30f * n2(an * 4.6f + 20, 3.3f, 401) + .18f * n2(an * 13 + 50, 7.7f, 402)) * sat(th / 2);
@@ -908,7 +986,6 @@ struct Film {
   // ---- 10. the sensor and the phone's processing: exposure, white balance, local tone mapping, grain ----
   void develop(Shot& s, vector<uint8_t>& out) const {
     const int i = s.i;
-    const V3 wb = white.empty() ? V3(1, 1, 1) : V3(white[i * 3], white[i * 3 + 1], white[i * 3 + 2]);
     const float ev = exposure.empty() ? powf(2.f, -reading - 1.9f) : exposure[i];
     // edge-aware brightness of the surroundings (a guided filter at one eighth size)
     Image a, b, c, base;
@@ -938,29 +1015,54 @@ struct Film {
     upsample(base, local, W, H);
     out.resize((size_t)W * H * 3);
     const float dim = 1 - smooth(9.f, 15.5f, s.clock);  // rainy half: more contrast, more grain
-    const float curve = .30f + .22f * dim, grain = .0070f * (.55f + .60f * dim);
-#pragma omp parallel for schedule(static)
-    for (int y = 0; y < H; y++) {
-      Rng g((uint64_t)((int64_t)(i - clockZero) * 100003 + y * 7919 + 17));
-      const float *o = s.picture.at(0, y), *l = local.at(0, y);
-      uint8_t* q = &out[(size_t)y * W * 3];
-      float n0 = 0, n1 = 0;
-      for (int x = 0; x < W; x++, o += 3, q += 3) {
-        float k = ev * powf(2.f, -.17f * (clampf(l[x], -7, 5) + 1.6f));
-        float rx = (x + .5f) / W - .5f, ry = ((y + .5f) / H - .5f) * .5625f;
-        k *= 1 - .42f * (rx * rx + ry * ry);  // vignette
-        V3 v = display(V3(o[0] * wb.x, o[1] * wb.y, o[2] * wb.z) * k, 1.05f);
-        v = V3(contrast(v.x, curve), contrast(v.y, curve), contrast(v.z, curve));
-        n0 = .35f * n0 + (g.f() + g.f() + g.f() - 1.5f);
-        n1 = .75f * n1 + (g.f() + g.f() - 1.f);
-        float lum = sat(luma(v));
-        float amount = grain * (.55f + 1.1f * (1 - lum) * (lum < .04f ? lum * 25 : 1));
-        float fine = n0 * amount * 1.9f, chroma = n1 * amount * .55f;
-        q[0] = (uint8_t)clampf(255 * (v.x + fine + chroma) + g.f(), 0, 255);
-        q[1] = (uint8_t)clampf(255 * (v.y + fine - chroma * .3f) + g.f(), 0, 255);
-        q[2] = (uint8_t)clampf(255 * (v.z + fine - chroma * 1.1f) + g.f(), 0, 255);
+    Development d{ev, 1, 1, 1, .30f + .22f * dim, .0070f * (.55f + .60f * dim)};
+    if (!white.empty()) {
+      d.red = white[i * 3];
+      d.green = white[i * 3 + 1];
+      d.blue = white[i * 3 + 2];
+    }
+#pragma omp parallel
+    {
+      vector<float> noise(W * 5);
+#pragma omp for schedule(static)
+      for (int y = 0; y < H; y++) {
+        Rng dice((uint64_t)((int64_t)(i - clockZero) * 100003 + y * 7919 + 17));
+        float fine = 0, coarse = 0;
+        for (int x = 0; x < W; x++) {
+          noise[x] = fine = .35f * fine + (dice.f() + dice.f() + dice.f() - 1.5f);
+          noise[W + x] = coarse = .75f * coarse + (dice.f() + dice.f() - 1.f);
+          for (int c = 2; c < 5; c++) noise[c * W + x] = dice.f();
+        }
+        developRow(s.picture.at(0, y), local.at(0, y), noise.data(), &out[(size_t)y * W * 3], W,
+                   ((y + .5f) / H - .5f) * .5625f, d);
       }
     }
+  }
+
+  // Two seconds of film, encoded by ffmpeg. The file only gets its name once it is complete, and one that is already
+  // there is kept, so a render can be stopped at any time and picked up again.
+  bool segment(int first, int end, const string& folder, const string& name) {
+    char text[1200], number[16];
+    snprintf(number, sizeof(number), "-%04d.mp4", first);
+    const string done = folder + "/" + name + number, part = folder + "/part-" + name + number;
+    if (access(done.c_str(), F_OK) == 0) return true;
+    snprintf(text, sizeof(text),
+             "ffmpeg -v error -y -f rawvideo -pix_fmt rgb24 -s %dx%d -r %d -i - -c:v libx264 -preset veryfast -crf 20.5 "
+             "-profile:v high -vf scale=out_color_matrix=bt709:out_range=tv,format=yuv420p -colorspace bt709 "
+             "-color_primaries bt709 -color_trc bt709 -color_range tv '%s'",
+             W, H, FPS, part.c_str());
+    FILE* encoder = popen(text, "w");
+    if (!encoder) return false;
+    const double start = now();
+    vector<uint8_t> out;
+    for (int i = first; i < end; i++) {
+      frame(i, out);
+      if (fwrite(out.data(), 1, out.size(), encoder) != out.size()) break;
+    }
+    if (pclose(encoder) != 0 || rename(part.c_str(), done.c_str()) != 0) return false;
+    printf("Film: seconds %-3d to %-3d %*.0f s\n", first / FPS, end / FPS, 24, now() - start);
+    fflush(stdout);
+    return true;
   }
 
   void frame(int i, vector<uint8_t>& out) {
@@ -993,9 +1095,9 @@ struct Film {
 
 int main(int argc, char** argv) {
   if (argc < 3) {
-    fprintf(
-        stderr,
-        "usage: film <scale> still <name%%04d.ppm> <frame...> | seq <first> <end> | water <first> <end> | meter\n");
+    fprintf(stderr,
+            "usage: film <scale> still <name%%04d.ppm> <frame...> | segments <folder> <name> | water <first> <end> | "
+            "meter\n");
     return 1;
   }
   Film film;
@@ -1009,7 +1111,7 @@ int main(int argc, char** argv) {
       char name[64];
       snprintf(name, sizeof(name), "viewport/water_%04d.bin", i);
       rain.advanceTo(i);
-      rain.save(work(name), cameraAt(T, i, 3840, 2160));
+      Water(rain, cameraAt(T, i, 3840, 2160)).save(work(name));
     }
     return 0;
   }
@@ -1027,18 +1129,9 @@ int main(int argc, char** argv) {
       fwrite(out.data(), 1, out.size(), f);
       fclose(f);
     }
-  } else if (mode == "seq") {
-    for (int i = atoi(argv[3]); i < min(atoi(argv[4]), film.T.frames); i++) {
-      film.frame(i, out);
-      for (size_t n = 0; n < out.size();) {
-        ssize_t r = write(1, out.data() + n, out.size() - n);
-        if (r <= 0) {
-          perror("write");
-          return 1;
-        }
-        n += r;
-      }
-    }
+  } else if (mode == "segments") {
+    for (int a = 0; a < film.T.frames; a += 2 * FPS)
+      if (!film.segment(a, min(a + 2 * FPS, film.T.frames), argv[3], argv[4])) return 1;
   } else if (mode == "meter") {
     vector<float> v;
     for (int i = 0; i < film.T.frames; i++) {
