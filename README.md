@@ -40,13 +40,13 @@ Start with a draft to check that everything works, then render the real thing.
 
 | Command | Result | Time on 2 CPU cores |
 | --- | --- | --- |
-| `./render.sh draft` | `window-seat-draft.mp4`, 960 x 540 with simpler light | about 40 minutes |
-| `./render.sh hd` | `window-seat-hd.mp4`, 1920 x 1080 | about 4 hours |
+| `./render.sh draft` | `window-seat-draft.mp4`, 960 x 540 with simpler light | about 35 minutes |
+| `./render.sh hd` | `window-seat-hd.mp4`, 1920 x 1080 | about 3 hours |
 | `./render.sh` | `window-seat-4k.mp4`, 3840 x 2160 | about 5½ hours |
 | `./render.sh vertical` | `window-seat-vertical.mp4`, 1080 x 1350 with a caption, opening with the 3D models | about 30 minutes, after the 4K film |
 | `./render.sh frame 2790` | `frame-2790.png`, one 4K frame of the 3,003 | under a minute, once the scene is built |
 
-Everything runs on the processor and uses every core, so a machine with 16 cores is several times faster. The draft time is measured. The others are added up from their steps.
+Everything runs on the processor and uses every core, so a machine with 16 cores is several times faster. These times are measured, except for HD, which is added up from its steps.
 
 You can stop at any point and run the same command again. Finished steps are kept in `work/` and skipped. Delete a file there to have it made again.
 
@@ -64,7 +64,7 @@ The rain needed more than that. Every drop depends on the ones before it, so a d
 
 It does with GCC 12, 13 and 14 and with Clang 18, on Intel processors with and without their newest instructions, and on an emulated ARM processor. The rest of the picture can differ by a rounding error, which nobody can see, and by the noise in Blender's renders of the airfield, which is a little different every time: a small light in the distance may twinkle in another frame.
 
-The complete film has only been rendered on Linux with an Intel processor so far. Nobody has tried macOS yet.
+The complete film has been rendered twice in 4K, the second time from a fresh copy of this repository. Compared frame by frame, the two differ by half a brightness level out of 255 on average. Both were made on Linux with an Intel processor. Nobody has tried macOS yet.
 
 ## The prompt
 
