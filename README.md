@@ -56,13 +56,13 @@ If you rendered an earlier version of this code, delete the `work/` folder first
 
 This code makes this very film, and not just one like it. All random numbers start from fixed seeds, and `requirements.txt` names the exact version of every package.
 
-The rain needed more than that. Every drop depends on the ones before it, so a difference in the last digit of one number gives entirely different drops half a minute later. Processors and compilers do differ in that digit. So [`rain.cpp`](src/film/rain.cpp) spells out every rounding, and this command tells you in about 10 seconds whether your computer gives the drops of the film:
+The rain needed more than that. Every drop depends on the ones before it, so a difference in the last digit of one number gives entirely different drops half a minute later. Processors and compilers do differ in that digit. So [`rain.cpp`](src/film/rain.cpp) spells out every rounding, and so does [`light.cpp`](src/clouds/light.cpp), which follows the photons through the clouds. This command tells you in about 10 seconds whether your computer gives the drops of the film:
 
 ```sh
 ./render.sh check
 ```
 
-It does with GCC 12, 13 and 14 and with Clang 18, on Intel processors with and without their newest instructions, and on an emulated ARM processor. Everything else in the picture can only differ by an amount that nobody can see.
+It does with GCC 12, 13 and 14 and with Clang 18, on Intel processors with and without their newest instructions, and on an emulated ARM processor. The rest of the picture can differ by a rounding error here and there, or by the noise of Blender's renders, which is far too little to see.
 
 The complete film has only been rendered on Linux with an Intel processor so far. Nobody has tried macOS yet.
 

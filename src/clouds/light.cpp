@@ -4,7 +4,17 @@
 // The second part follows millions of photons through the deck until they leave it.
 //
 //   build/cloud_light <million sun photons> <million sky photons>
+//
+// The path of a photon hangs on the last digit of every number, like that of a raindrop, so this file is written and
+// built with the same care. film/rain.cpp explains how.
+#include "../same.h"
 #include "grid.h"
+
+#ifdef __FAST_MATH__
+#error "Build this file the way the Makefile does, without -ffast-math."
+#endif
+
+using same::muladd;
 
 static vector<uint8_t> D;
 static inline float dens(float x, float y, float z) {  // trilinear, metres
@@ -34,7 +44,7 @@ int main(int argc, char** argv) {
   D.resize((size_t)LNX * LNY * LNZ);
   if (!loadbin(work("clouds/density.bin"), D.data(), D.size())) die(work("clouds/density.bin"));
   double t0 = now();
-  V3 sd(cosf(az) * cosf(el), sinf(az) * cosf(el), sinf(el));
+  const V3 sd(same::cos(az) * same::cos(el), same::sin(az) * same::cos(el), same::sin(el));
   // optical depth
   {
     vector<float> OD((size_t)LNX * LNY * LNZ);
@@ -103,8 +113,8 @@ int main(int argc, char** argv) {
         } else {
           float u = r.f(), v = r.f() * 2 * M_PI;
           float ct = sqrtf(u), st = sqrtf(1 - u);
-          dx = st * cosf(v);
-          dy = st * sinf(v);
+          dx = st * same::cos(v);
+          dy = st * same::sin(v);
           dz = -ct;  // from direction -d
           float zen = acosf(ct);
           float a = atan2f(-dy, -dx) - az;
@@ -120,10 +130,10 @@ int main(int argc, char** argv) {
         int order = 0;
         float dep = w0 / (sm * V);
         for (int it = 0; it < 4000; it++) {
-          float t = -logf(1 - r.f() * 0.9999999f) / sm;
-          x += dx * t;
-          y += dy * t;
-          z += dz * t;
+          float t = -same::log(muladd(-r.f(), 0.9999999f, 1)) / sm;
+          x = muladd(dx, t, x);
+          y = muladd(dy, t, y);
+          z = muladd(dz, t, z);
           if (z <= 0 || z >= ZTOP) break;
           if (!sun || order > 0) {
             int mi = ((int)floorf(x / MDX)) & (MNX - 1), mj = ((int)floorf(y / MDX)) & (MNY - 1),
@@ -151,21 +161,25 @@ int main(int argc, char** argv) {
             }
           }
           // real collision? stochastic trilinear
-          int ii = ((int)floorf(x / LDX + r.f() - 0.5f)) & (LNX - 1),
-              jj = ((int)floorf(y / LDX + r.f() - 0.5f)) & (LNY - 1), kk2 = (int)floorf(z / LDZ + r.f() - 0.5f);
+          int ii = ((int)floorf(x / LDX - 0.5f + r.f())) & (LNX - 1),
+              jj = ((int)floorf(y / LDX - 0.5f + r.f())) & (LNY - 1),
+              kk2 = (int)floorf(muladd(z, 1 / LDZ, -0.5f) + r.f());
           if (kk2 < 0 || kk2 >= LNZ) continue;
           if (r.f() * 255.f < D[((size_t)kk2 * LNY + jj) * LNX + ii]) {
             order++;
             float g = (r.f() < WF) ? G1 : G2;
-            float s = (1 - g * g) / (1 - g + 2 * g * r.f());
-            float c = (1 + g * g - s * s) / (2 * g);
+            float s = (1 - g * g) / muladd(g, 2 * r.f(), 1 - g);
+            float c = muladd(-s, s, 1 + g * g) * 0.5f / g;
             c = clampf(c, -1, 1);
             float sn = sqrtf(max(0.f, 1 - c * c)), ph = 2 * M_PI * r.f();
-            V3 d(dx, dy, dz);
-            V3 a = fabsf(dz) < 0.9f ? V3(0, 0, 1) : V3(1, 0, 0);
-            V3 u = norm(cross(a, d)), v = cross(d, u);
-            V3 nd = d * c + u * (sn * cosf(ph)) + v * (sn * sinf(ph));
-            nd = norm(nd);
+            // the new direction: c along the old one, sn across it, turned by ph
+            V3 u = fabsf(dz) < 0.9f ? V3(-dy, dx, 0) : V3(0, -dz, dy);
+            u = u * same::inverseSqrt(muladd(u.y, u.y, dy * dy));
+            const V3 v(muladd(dy, u.z, -(dz * u.y)), muladd(dz, u.x, -(dx * u.z)), muladd(dx, u.y, -(dy * u.x)));
+            const float a = sn * same::cos(ph), b = sn * same::sin(ph);
+            V3 nd(muladd(b, v.x, muladd(a, u.x, dx * c)), muladd(b, v.y, muladd(a, u.y, dy * c)),
+                  muladd(b, v.z, muladd(a, u.z, dz * c)));
+            nd = nd * same::inverseSqrt(muladd(nd.z, nd.z, muladd(nd.x, nd.x, nd.y * nd.y)));
             dx = nd.x;
             dy = nd.y;
             dz = nd.z;

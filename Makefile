@@ -25,14 +25,16 @@ build/cloud_shape: src/clouds/shape.cpp $(HEADERS)
 build/cloud_light: src/clouds/light.cpp $(HEADERS)
 build/surroundings: src/clouds/surroundings.cpp $(HEADERS)
 
+# The raindrops and the light in the clouds have to come out the same on every computer, so these two do without the
+# shortcuts of the others. See src/film/rain.cpp.
+build/rain.o build/cloud_light: override CXXFLAGS = -O3 -fno-fast-math -ffp-contract=off -fno-math-errno
+
 $(PROGRAMS):
 	@mkdir -p build
 	$(CXX) $(COMMON) $(CXXFLAGS) -o $@ $(filter %.cpp %.o,$^) $(LIBS)
-
-# The raindrops have to come out the same on every computer, so this file does without the shortcuts of the others.
 build/rain.o: src/film/rain.cpp $(HEADERS)
 	@mkdir -p build
-	$(CXX) $(COMMON) -O2 -fno-fast-math -ffp-contract=off -c -o $@ $<
+	$(CXX) $(COMMON) $(CXXFLAGS) -c -o $@ $<
 
 clean:
 	rm -rf build

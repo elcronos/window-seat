@@ -2,8 +2,9 @@
 // exp, sin and the like, with the same answer on every computer.
 //
 // The ones that come with a system can differ in the last digit from one computer to the next. No picture shows that,
-// but the rain needs every digit (rain.cpp explains why). These consist of plain arithmetic, which does not differ.
-// They only cover the range of numbers that the rain uses, and give what Ubuntu 24.04 gives there.
+// but the raindrops and the photons in the clouds need every digit (rain.cpp explains why). These consist of plain
+// arithmetic, which does not differ. They only cover the range of numbers that is needed there, and give what Ubuntu
+// 24.04 gives.
 //
 // exp, log, pow, sin and cos follow Arm's Optimized Routines:
 //   Copyright (c) 2017-2021, Arm Limited. MIT License, with the terms in the file LICENSE.
@@ -177,6 +178,16 @@ static inline float cbrt(float x) {
   const float y3 = y * y * y;
   const float root = y * (y3 + 2.0 * m) / (2.0 * y3 + m) * third[2 + e % 3];
   return std::ldexp(root, e / 3);
+}
+
+// 1 / sqrt(x). The processor that made the film guesses it from the first digits of x, and one step of Newton's
+// method improves on that. The last digit then still depends on the guess, so this makes the same one.
+static inline float inverseSqrt(float x) {
+  int e;
+  const float middle = bits<float>((bits<uint32_t>(x) & 0xffffe000) | 0x1000);
+  const double exact = std::frexp(1 / std::sqrt((double)middle), &e);
+  const float guess = (float)std::ldexp(std::nearbyint(exact * 8192), e - 13);
+  return muladd(guess * x, guess, -3) * (guess * -.5f);
 }
 
 static inline float hypot(float x, float y) { return (float)std::sqrt((double)x * x + (double)y * y); }

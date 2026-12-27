@@ -13,7 +13,7 @@
 #include <memory>
 
 #include "camera.h"
-#include "same.h"
+#include "../same.h"
 
 using same::muladd;
 
