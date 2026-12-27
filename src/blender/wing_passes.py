@@ -36,31 +36,25 @@ YAW, PITCH = math.radians(71), math.radians(-6.5)
 EYE = (-0.25 * math.cos(YAW) + 0.004, 1.930 - 0.25 * math.sin(YAW), 0.505)
 FORWARD = mathutils.Vector((math.cos(YAW) * math.cos(PITCH), math.sin(YAW) * math.cos(PITCH), math.sin(PITCH)))
 SUNS = np.array([
-    [0.0260, 0.9986, 0.045], [0.0260, 0.9965, 0.080], [0.0265, 0.9930, 0.115], [0.0280, 0.9883, 0.150],
-    [0.0300, 0.9823, 0.185], [0.0340, 0.9738, 0.225], [0.0500, 0.9656, 0.255], [0.0700, 0.9589, 0.275],
-    [0.1020, 0.9546, 0.280], [0.1350, 0.9528, 0.272],
+    [0.026, 0, 0.045], [0.026, 0, 0.080], [0.0265, 0, 0.115], [0.028, 0, 0.150], [0.030, 0, 0.185],
+    [0.034, 0, 0.225], [0.050, 0, 0.255], [0.070, 0, 0.275], [0.102, 0, 0.280], [0.135, 0, 0.272],
 ])  # fmt: skip
-SUNS /= np.linalg.norm(SUNS, axis=1)[:, None]
+SUNS[:, 1] = np.sqrt(1 - (SUNS**2).sum(1))  # so that each has a length of 1
 STROBE = (-1.525, 16.32, 0.848)
 
 
-def layers(elevations, values, tint):
+HEIGHT = np.sin(np.pi / 2 - (np.arange(512) + 0.5) / 512 * np.pi)  # of each row of a sky: 1 is up, 0 the horizon
+
+
+def layers(brightness, tint):
     """A sky that changes only with height above the horizon."""
-    e = 90 - (np.arange(512) + 0.5) / 512 * 180
-    v = np.interp(e, elevations[::-1], values[::-1])
-    return np.broadcast_to((v[:, None] * np.array(tint))[:, None], (512, 1024, 3)).astype("f4")
+    return np.broadcast_to((brightness[:, None] * np.array(tint))[:, None], (512, 1024, 3)).astype("f4")
 
 
-OVERCAST = layers(
-    [90, 67, 45, 22, 5.4, 0.5, 0.2, -0.2, -0.5, -2, -5.8, -23, -90],
-    [1, 0.973, 0.893, 0.763, 0.627, 0.570, 0.564, 0.395, 0.360, 0.235, 0.147, 0.115, 0.115],
-    (0.94, 0.99, 1.05),
-)
-FOG = layers(
-    [90, 67, 45, 22, 5.4, 0, -5.8, -23, -51, -90],
-    [1.22, 1.20, 1.15, 1.07, 1.0, 0.98, 0.956, 0.888, 0.794, 0.74],
-    (1, 1, 1),
-)
+above, below = np.maximum(HEIGHT, 0), np.minimum(HEIGHT, 0)
+OVERCAST = np.where(HEIGHT > 0, 0.56 + 0.44 * above**0.8, 0.115 + 0.30 * np.exp(22 * below))
+OVERCAST = layers(OVERCAST, (0.94, 0.99, 1.05))
+FOG = layers(0.98 + 0.24 * HEIGHT, (1, 1, 1))
 BLACK = np.zeros((512, 1024, 3), "f4")
 around = lambda k: np.fromfile(OUT / f"around_{k}.f32", "f4").reshape(512, 1024, 3)
 
@@ -90,9 +84,9 @@ def surround_with(scene, dome):
     nt.links.new(background.outputs[0], output.inputs[0])
 
 
-def shine(scene, sun):
+def shine(scene, sun, degrees_wide=0.53):
     light = bpy.data.lights.new("sun", "SUN")
-    light.angle, light.energy = math.radians(0.53), 1
+    light.angle, light.energy = math.radians(degrees_wide), 1
     ob = bpy.data.objects.new("sun", light)
     ob.rotation_euler = mathutils.Vector(sun).to_track_quat("Z", "Y").to_euler()
     scene.collection.objects.link(ob)
@@ -212,15 +206,19 @@ if not (OUT / "position.f32").exists():
     p = np.where(hit[..., None] > 0, p, cv2.GaussianBlur(table[label], (0, 0), 6))
     p.astype("f4").tofile(OUT / "position.f32")
 
-for name, dome, sun in (("overcast", OVERCAST, None), ("sky", 3, None), ("sun", BLACK, SUNS[7])):
+for name, dome, sun in (("overcast", OVERCAST, None), ("sky", 3, None), ("sun", BLACK, (0.07, 0.959, 0.275))):
     if (OUT / f"dome_{name}.f32").exists():
         continue
     scene = start(0.5, 0.45)
     surround_with(scene, around(dome) if isinstance(dome, int) else dome)
     if sun is not None:
-        shine(scene, sun)
-    ob = camera(scene, 256, 256, 48, bounces=3)
+        shine(scene, sun, 0.526)
+    ob = camera(scene, 256, 256, 48, noise=0.01, bounces=3)
+    c = scene.cycles
+    c.adaptive_min_samples, c.diffuse_bounces, c.glossy_bounces = 0, 4, 4
     ob.data.type, ob.data.panorama_type, ob.data.fisheye_fov = "PANO", "FISHEYE_EQUIDISTANT", math.pi
-    ob.location = (-0.07, 1.70, 0.51)
-    ob.rotation_euler = mathutils.Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0))).to_euler()
+    ob.data.clip_start = 0.02
+    ob.location, ob.rotation_mode = (-0.07, 1.70, 0.51), "QUATERNION"
+    ob.rotation_quaternion = mathutils.Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0))).to_quaternion()
+    scene.render.image_settings.color_depth = "32"
     render(scene, f"dome_{name}").astype("f4").tofile(OUT / f"dome_{name}.f32")

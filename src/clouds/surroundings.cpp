@@ -9,6 +9,7 @@ int main() {
   const int W = 1024, H = 512;
   Clouds clouds;
   clouds.load();
+  clouds.coarse = 0;
   Timeline T;
   T.load();
   for (int k = 0; k < 5; k++) {
@@ -25,7 +26,7 @@ int main() {
         for (int s = 0; s < 3; s++) {
           float az = (.5f - (x + g.f()) / W) * 2 * M_PI, el = (.5f - (y + g.f()) / H) * M_PI;
           V3 d = air.toWorld(V3(cosf(el) * cosf(az), cosf(el) * sinf(az), sinf(el)));
-          auto R = clouds.march(at, d, 80000, g.f(), 1.8f);
+          auto R = clouds.march(at, d, 80000, g.f(), .6f);
           V3 sky = clouds.skyc(d.z < .002f ? norm(V3(d.x, d.y, .002f)) : d);
           V3 horizon = clouds.skyc(norm(V3(d.x, d.y, .012f)));
           V3 clear(expf(-6e-6f * R.depth), expf(-1.05e-5f * R.depth), expf(-2.0e-5f * R.depth));

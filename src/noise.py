@@ -8,9 +8,9 @@ import numpy as np
 from paths import WORK
 
 N = 128
-x = np.random.default_rng(7).random((N, N))
+x = np.random.default_rng(2).random((N, N))
 f = np.hypot(*np.meshgrid(np.fft.fftfreq(N), np.fft.fftfreq(N)))
-keep = 1 - np.exp(-((f / 0.32) ** 2) * 2)
+keep = 1 - np.exp(-((f / 0.15) ** 2) / 2)
 for _ in range(60):
     x = np.fft.ifft2(np.fft.fft2(x) * keep).real
     x = (x.ravel().argsort().argsort().reshape(N, N) + 0.5) / N**2  # back to an even spread from 0 to 1

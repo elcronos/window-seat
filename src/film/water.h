@@ -94,7 +94,7 @@ struct Water {
       away += hypotf(u[at] - u[at - 1], v[at] - v[at - 1]);
       const float d = away / (runner->taper * size);
       if (d >= 1) continue;
-      w[at] = Rain::narrowing(d, size, w[at]);
+      w[at] = narrowing(d, size, w[at]);
       g[at] = mixf(g[0], g[at], d);
       fresh = at + 1;
     }

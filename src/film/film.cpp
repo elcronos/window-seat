@@ -1098,16 +1098,28 @@ int main(int argc, char** argv) {
   if (argc < 3) {
     fprintf(stderr,
             "usage: film <scale> still <name%%04d.ppm> <frame...> | segments <folder> <name> | water <first> <end> | "
-            "meter\n");
+            "meter | check\n");
     return 1;
   }
   Film film;
   const string mode = argv[2];
-  if (mode == "water") {  // needs only the timeline and the rain
+  if (mode == "water" || mode == "check") {  // these need only the timeline and the rain
     Timeline T;
     T.load();
     Rain rain;
     rain.init(T);
+    if (mode == "check") {
+      uint64_t all = 0;
+      for (int i = 0; i < T.frames; i++) {
+        rain.advanceTo(i);
+        all = all * 31 + rain.fingerprint();
+      }
+      const bool same = all == Rain::OF_THE_FILM;
+      printf("%s\n", same ? "The raindrops are those of the film, from the first frame to the last."
+                          : "These raindrops are not those of the film.");
+      if (!same) printf("fingerprint %llx\n", (unsigned long long)all);
+      return same ? 0 : 1;
+    }
     for (int i = atoi(argv[3]); i < min(atoi(argv[4]), T.frames); i++) {
       char name[64];
       snprintf(name, sizeof(name), "viewport/water_%04d.bin", i);

@@ -73,12 +73,7 @@ def cut(picture, left, width, to):
 # drawing on it
 # ---------------------------------------------------------------------------------------------------------------
 def font(weight, size):
-    for name in (f"Inter-{weight}.otf", "Arial.ttf", "DejaVuSans.ttf"):
-        try:
-            return ImageFont.truetype(name, size)  # looks through the system's font folders
-        except OSError:
-            pass
-    return ImageFont.load_default(size)
+    return ImageFont.truetype(str(Path(__file__).with_name("fonts") / f"Inter-{weight}.otf"), size)
 
 
 def sprite(image, scale):

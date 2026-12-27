@@ -6,6 +6,7 @@
 #   ./render.sh draft           960 x 540, with simpler light     window-seat-draft.mp4
 #   ./render.sh vertical        1080 x 1350, for social feeds     window-seat-vertical.mp4
 #   ./render.sh frame 2790      one 4K frame                      frame-2790.png
+#   ./render.sh check           10 seconds: does this computer give the raindrops of the film?
 #
 # Every step is skipped if its result is already in work/, so you can stop at any time and run the same command again.
 # Delete a file or folder in work/ to have it made again.
@@ -15,19 +16,17 @@ cd "$(dirname "$0")"
 mode=${1:-4k}
 name=$mode
 case $mode in
-  4k | frame) scale=1 ;;
+  4k | frame | check) scale=1 ;;
   vertical) scale=1 name=4k ;; # made from the same 4K frames
   hd) scale=0.5 ;;
   draft) scale=0.25 ;;
   *) sed -n '2,12p' "$0"; exit 1 ;;
 esac
 quality=full
-photons="120 40" # millions, from the sun and from the sky
 view="416 10 1"  # the view behind the wing: width, samples, every how many frames
 drops="192 10 2" # the same for the view in the raindrops
 if [ "$mode" = draft ]; then
   quality=draft
-  photons="25 10"
   view="208 4 3"
   drops="96 4 6"
   export WINDOW_SEAT_WORK=work/draft # keep the simpler light apart from the real thing
@@ -62,12 +61,13 @@ done_after() { # run a command, then leave a marker
 
 make -s all
 "$python" src/timeline.py >"$work/log.txt"
+if [ "$mode" = check ]; then exec build/film 1 check; fi
 mkdir -p "$work/clouds" "$work/wing" "$work/segments"
 
 step "Blue noise" noise.f32 "$python" src/noise.py
 step "Evening sky" sky/dome_small.f32 "$python" src/blender/sky.py
 step "Clouds: shape" clouds/density.bin build/cloud_shape
-step "Clouds: light" clouds/skylight.bin build/cloud_light $photons
+step "Clouds: light" clouds/skylight.bin build/cloud_light
 step "Clouds: what surrounds the wing" wing/around_4.f32 build/surroundings
 step "Wing: paint, rivets, dirt" textures/flap_bump.png "$python" src/blender/wing_textures.py
 step "Wing: 18 passes of light" wing/dome_sun.f32 "$python" src/blender/wing_passes.py $quality

@@ -7,6 +7,11 @@
 #include "camera.h"
 #include "image.h"
 
+#ifndef __FLT16_MAX__
+#error \
+    "This compiler has no half precision numbers. Use GCC 12, Clang 15 or a newer one, for example: make CXX=g++-12"
+#endif
+
 static const float REF_W = 4480, REF_H = 2240;  // size of the passes
 
 // Vector types that compile to AVX-512, AVX2 or NEON, whichever the machine has.

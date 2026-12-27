@@ -30,7 +30,7 @@ static const float G1 = 0.86f, G2 = -0.3f, WF = 0.94f;
 static inline float phase(float c) { return WF * hg(c, G1) + (1 - WF) * hg(c, G2); }
 int main(int argc, char** argv) {
   const float el = SUN_ELEVATION * M_PI / 180, az = SUN_AZIMUTH * M_PI / 180;
-  const double NS = (argc > 1 ? atof(argv[1]) : 120) * 1e6, NK = (argc > 2 ? atof(argv[2]) : 40) * 1e6;
+  const double NS = (argc > 1 ? atof(argv[1]) : 8) * 1e6, NK = (argc > 2 ? atof(argv[2]) : 2.5) * 1e6;
   D.resize((size_t)LNX * LNY * LNZ);
   if (!loadbin(work("clouds/density.bin"), D.data(), D.size())) die(work("clouds/density.bin"));
   double t0 = now();
@@ -77,16 +77,20 @@ int main(int argc, char** argv) {
   const int ND = 16;
   vector<float> F(MC * ND, 0.f);
   double area = (double)LX * LX;
-  auto run = [&](bool sun, double N, vector<float>& F) {
+  // The photons come in two streams, each with its own random numbers, so the light does not depend on the number of
+  // cores.
+  const int STREAMS = 2;
+  auto run = [&](bool sun, double N, vector<float>& total) {
     int SW = 1024, SH = 512;
     vector<float> sky(SW * SH * 3);
     if (!loadbin(work("sky/dome_small.f32"), sky.data(), sky.size() * 4)) die(work("sky/dome_small.f32"));
-#pragma omp parallel
-    {
-      Rng r(1234 + omp_get_thread_num() * 77 + (sun ? 0 : 999));
-      int nt = omp_get_num_threads();
-      long n = (long)(N / nt);
-      for (long p = 0; p < n; p++) {
+    vector<float> part[STREAMS];
+#pragma omp parallel for num_threads(STREAMS) schedule(static, 1)
+    for (int stream = 0; stream < STREAMS; stream++) {
+      vector<float>& F = part[stream];
+      F.assign(total.size(), 0.f);
+      Rng r(1234 + stream * 77 + (sun ? 0 : 999));
+      for (long p = 0; p < (long)(N / STREAMS); p++) {
         float x = r.f() * LX, y = r.f() * LX, z = ZTOP - 1e-3f;
         float dx, dy, dz;
         float w[3] = {1, 1, 1};
@@ -121,8 +125,7 @@ int main(int argc, char** argv) {
           y += dy * t;
           z += dz * t;
           if (z <= 0 || z >= ZTOP) break;
-          if (!sun ||
-              order > 0) {  // threads can very rarely overwrite each other here; the loss is lost in the noise
+          if (!sun || order > 0) {
             int mi = ((int)floorf(x / MDX)) & (MNX - 1), mj = ((int)floorf(y / MDX)) & (MNY - 1),
                 mk = min(MNZ - 1, (int)(z / MDZ));
             float* f = &F[(((size_t)mk * MNY + mj) * MNX + mi) * ND];
@@ -170,6 +173,9 @@ int main(int argc, char** argv) {
         }
       }
     }
+#pragma omp parallel for
+    for (size_t i = 0; i < total.size(); i++)
+      for (const vector<float>& F : part) total[i] += F[i];
   };
   run(true, NS, F);
   auto blur = [&](vector<float>& F, int it) {

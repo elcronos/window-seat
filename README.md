@@ -25,7 +25,7 @@ The numbers are those of a real airliner. It lifts off at 140 knots after 28 sec
 
 ## Render it
 
-You need Linux or macOS, Python 3.13, ffmpeg, a C++17 compiler, 8 GB of memory and about 10 GB of free disk. A graphics card is not needed. Blender is installed as a Python package, so you don't need the app.
+You need Linux or macOS, Python 3.13, ffmpeg, a C++ compiler (GCC 12, Clang 15 or newer), 8 GB of memory and about 10 GB of free disk. A graphics card is not needed. Blender is installed as a Python package, so you don't need the app.
 
 On macOS, run `brew install python@3.13 ffmpeg libomp` first. On Ubuntu, `sudo apt install build-essential ffmpeg` covers everything except Python.
 
@@ -50,7 +50,21 @@ Everything runs on the processor and uses every core, so a machine with 16 cores
 
 You can stop at any point and run the same command again. Finished steps are kept in `work/` and skipped. Delete a file there to have it made again.
 
-The film was rendered on Linux with an Intel processor. The code is written to build on ARM and macOS too, but nobody has rendered it there yet.
+If you rendered an earlier version of this code, delete the `work/` folder first.
+
+## The same film, every time
+
+This code makes this very film, and not just one like it. All random numbers start from fixed seeds, and `requirements.txt` names the exact version of every package.
+
+The rain needed more than that. Every drop depends on the ones before it, so a difference in the last digit of one number gives entirely different drops half a minute later. Processors and compilers do differ in that digit. So [`rain.cpp`](src/film/rain.cpp) spells out every rounding, and this command tells you in about 10 seconds whether your computer gives the drops of the film:
+
+```sh
+./render.sh check
+```
+
+It does with GCC 12, 13 and 14 and with Clang 18, on Intel processors with and without their newest instructions, and on an emulated ARM processor. Everything else in the picture can only differ by an amount that nobody can see.
+
+The complete film has only been rendered on Linux with an Intel processor so far. Nobody has tried macOS yet.
 
 ## The prompt
 
@@ -156,11 +170,11 @@ Blender does the parts it is best at, once:
 
 Then a C++ program, [`src/film`](src/film), makes each frame in the order that light travels:
 
-1. **Outside.** The airfield, or the cloud deck. [Clouds](src/clouds) are a volume 8 km across. The light that bounces around inside it is worked out in advance by following 160 million photons.
+1. **Outside.** The airfield, or the cloud deck. [Clouds](src/clouds) are a volume 8 km across. The light that bounces around inside it is worked out in advance by following 10 million photons.
 2. **[Spray](src/film/spray.h).** The wheels and the jets throw water off the runway. It hangs in the air and is left behind.
 3. **Wing.** The passes are mixed to match the light at that moment, then bent to follow the camera and the flex of the wing.
 4. **Lens blur.** The phone's aperture is 3.85 mm wide. The size of every blurred light follows from that.
-5. **Rain.** Thousands of drops are [simulated](src/film/rain.h) on the outer pane. Running drops leave tracks, which drain and break into beads in their own time. Every drop and every track is [traced as a small lens](src/film/water.h), at up to 96 moments of each exposure.
+5. **Rain.** Thousands of drops are [simulated](src/film/rain.cpp) on the outer pane. Running drops leave tracks, which drain and break into beads in their own time. Every drop and every track is [traced as a small lens](src/film/water.h), at up to 96 moments of each exposure.
 6. **[Window](src/film/window.h).** The moulded surround is lit by what is outside it.
 7. **Camera.** Bloom, flare, late exposure, white balance, local tone mapping and grain.
 
@@ -177,7 +191,7 @@ These are the same models without the light, as a 3D artist would see them while
 | To change | Edit | Then delete these from `work/` |
 | --- | --- | --- |
 | When things happen | the beats at the top of `src/timeline.py` | `outside`, `readings.f32`, `white.f32`, `sound*.wav`, `segments`, `viewport` |
-| The rain | `src/film/rain.h`, `src/film/water.h` | `segments`, `viewport` |
+| The rain | `src/film/rain.cpp`, `src/film/water.h` | `segments`, `viewport` |
 | The spray | `src/film/spray.h` | `readings.f32`, `white.f32`, `segments` |
 | The airfield | `src/blender/airfield.py` | `outside`, `readings.f32`, `white.f32`, `segments`, `viewport` |
 | The sound | `src/sound.py` | `sound*.wav` |

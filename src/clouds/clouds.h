@@ -15,6 +15,7 @@ struct Clouds {
   V3 Esun;
   static const int DN = 128;
   float DV = 1.35f;  // detail tile voxel size
+  float coarse = 1;  // far clouds are read from smaller copies; 0 reads every one in full, which takes longer
   static constexpr float G1 = 0.86f, G2 = -0.3f, WF = 0.94f;
   static constexpr float RE = 6.371e6f;
   static inline float hg(float c, float g) {
@@ -121,6 +122,7 @@ struct Clouds {
       return tri16(V.data(), NX >> k, NZ >> k, x / (f * DX) - o, y / (f * DX) - o, zz / (f * DZ) - o);
     };
     // distance-matched detail with soft hand-over between levels
+    t *= coarse;
     if (t < 2600)
       s = L0();
     else if (t < 3400) {

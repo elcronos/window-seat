@@ -9,7 +9,6 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from paths import WORK
@@ -288,40 +287,25 @@ alb = np.clip(alb, 0.03, 1.12)
 # ---- stencils ---------------------------------------------------------------
 
 
-def bold_font(size):
-    for name in ("LiberationSans-Bold.ttf", "Arial Bold.ttf", "arialbd.ttf", "DejaVuSans-Bold.ttf"):
-        try:
-            return ImageFont.truetype(name, size)
-        except OSError:
-            pass
-    return ImageFont.load_default(size)
-
-
-font = bold_font(120)
+NO_STEP = cv2.imread(str(Path(__file__).with_name("no_step.png")), cv2.IMREAD_GRAYSCALE)
 ink = np.zeros((H, W), np.float32)
 
 
-def text(t, y, s, hmm, flip=True, st=0.8):
+def no_step(y, s, hmm, st=0.8):
     c = float(chord(np.array(y))) * 1000
-    f = font
-    b = f.getbbox(t)
-    im = Image.new("L", (b[2] + 20, b[3] + 20), 0)
-    ImageDraw.Draw(im).text((10, 5), t, fill=255, font=f)
-    a = np.array(im)
     k = hmm / 90.0
-    ww = int(a.shape[1] * k / mmx)
-    hh = int(a.shape[0] * k / (c / H))
-    a = cv2.resize(a, (ww, hh), interpolation=cv2.INTER_AREA)
-    a = a[:, ::-1] if flip else a  # reads correctly from behind / above with span to the left
+    ww = int(NO_STEP.shape[1] * k / mmx)
+    hh = int(NO_STEP.shape[0] * k / (c / H))
+    a = cv2.resize(NO_STEP, (ww, hh), interpolation=cv2.INTER_AREA)[:, ::-1]  # to be read from behind the wing
     x = int(yi(y) - ww / 2)
     r = int(s * H - hh / 2)
     ink[r : r + hh, x : x + ww] = np.maximum(ink[r : r + hh, x : x + ww], a / 255.0 * st)
 
 
 for a, b in zip(sp_y[:-1], sp_y[1:]):
-    text("NO STEP", (a + b) / 2, 0.795, 34)
+    no_step((a + b) / 2, 0.795, 34)
 for y in (13.9, 15.2):
-    text("NO STEP", y, 0.93, 28)
+    no_step(y, 0.93, 28)
 wear = np.clip(1.1 - 0.5 * np.clip(noise(W, H, 40, 60, 21, 3, 0.6) - 0.3, 0, 2), 0, 1)
 ink *= wear
 # walkway line near the root (dashed, black)
@@ -437,14 +421,10 @@ big = noise(FW, FH, 900, 500, 113, 3, 0.5)
 g = np.clip(0.30 + 0.2 * st + 0.18 * big, 0, 1)
 al = 1.0 - 0.34 * g - 0.03 * big
 al *= (1 - 0.85 * A2 / 255.0) * (1 - 0.2 * R2 / 255.0)
-f = font
 
 
-def ft(t, y, v, hmm, st_=0.8):
-    b = f.getbbox(t)
-    im = Image.new("L", (b[2] + 20, b[3] + 20), 0)
-    ImageDraw.Draw(im).text((10, 5), t, fill=255, font=f)
-    a = np.array(im)
+def no_step_on_flap(y, v, hmm, st_=0.8):
+    a = NO_STEP
     k = hmm / 90.0
     cm = np.interp(y, [2.15, 6.4, 13], [1.55, 1.0, 0.62]) * 1000 / FH
     a = (
@@ -457,7 +437,7 @@ def ft(t, y, v, hmm, st_=0.8):
 
 
 for y in (3.2, 5.1, 7.4, 9.3, 11.4):
-    ft("NO STEP", y, 0.60, 34)
+    no_step_on_flap(y, 0.60, 34)
 al = np.clip(al, 0.04, 1.1)
 col = np.empty((FH, FW, 3), np.uint8)
 for c in range(3):

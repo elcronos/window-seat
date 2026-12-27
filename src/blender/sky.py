@@ -29,7 +29,8 @@ sky.sky_type = "MULTIPLE_SCATTERING"
 sky.sun_disc = False  # the renderer draws the sun itself
 sky.sun_elevation = math.radians(4)
 sky.altitude = 2500
-sky.air_density = sky.aerosol_density = sky.ozone_density = 1
+sky.air_density = sky.ozone_density = 1
+sky.aerosol_density = 1.3  # a little haze
 nt.links.new(sky.outputs[0], background.inputs[0])
 nt.links.new(background.outputs[0], output.inputs[0])
 
@@ -53,5 +54,5 @@ bpy.ops.render.render(write_still=True)
 
 dome = read_exr(OUT / "dome.exr")[..., :3].astype("f4")
 dome.tofile(OUT / "dome.f32")
-dome.reshape(H // 4, 4, W // 4, 4, 3).mean((1, 3)).tofile(OUT / "dome_small.f32")
+dome.reshape(H // 4, 4, W // 4, 4, 3).mean(3).mean(1).tofile(OUT / "dome_small.f32")
 (OUT / "dome.exr").unlink()
