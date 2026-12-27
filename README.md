@@ -62,7 +62,7 @@ The rain needed more than that. Every drop depends on the ones before it, so a d
 ./render.sh check
 ```
 
-It does with GCC 12, 13 and 14 and with Clang 18, on Intel processors with and without their newest instructions, and on an emulated ARM processor. The rest of the picture can differ by a rounding error here and there, or by the noise of Blender's renders, which is far too little to see.
+It does with GCC 12, 13 and 14 and with Clang 18, on Intel processors with and without their newest instructions, and on an emulated ARM processor. The rest of the picture can differ by a rounding error, which nobody can see, and by the noise in Blender's renders of the airfield, which is a little different every time: a small light in the distance may twinkle in another frame.
 
 The complete film has only been rendered on Linux with an Intel processor so far. Nobody has tried macOS yet.
 
@@ -217,3 +217,5 @@ The first version is still in the [history](https://github.com/elcronos/window-s
 ## License
 
 [MIT](LICENSE). You can use the code and anything you render with it.
+
+Two parts come from others, with their own terms: the caption font, [Inter](src/fonts/LICENSE.txt), and the maths functions in [`same.h`](src/same.h), which follow Arm's Optimized Routines and fdlibm.

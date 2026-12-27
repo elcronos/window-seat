@@ -8,8 +8,7 @@
 #include "image.h"
 
 #ifndef __FLT16_MAX__
-#error \
-    "This compiler has no half precision numbers. Use GCC 12, Clang 15 or a newer one, for example: make CXX=g++-12"
+#error "Use GCC 12, Clang 15 or a newer compiler. For example: CXX=g++-12 ./render.sh"
 #endif
 
 static const float REF_W = 4480, REF_H = 2240;  // size of the passes
