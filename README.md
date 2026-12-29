@@ -4,7 +4,9 @@ A take-off in the rain, as if you had filmed it on your phone from a window seat
 
 Every frame and every sound comes from the code in this repository. There are no photographs, scans, stock assets, recordings or AI generated video in it.
 
-![Parked in the rain. Drops run down the window, with the terminal out of focus behind the wing.](docs/images/parked.jpg)
+**[Watch Window Seat · Version 2](https://www.pestana.ai/#window-seat)** · 1 min 40 sec · 1080p web edition · [Open the MP4](https://www.pestana.ai/portfolio/window-seat-v2.mp4) · 47.4 MB
+
+[![Watch the film. Drops run down the window, with the terminal out of focus behind the wing.](docs/images/parked.jpg)](https://www.pestana.ai/#window-seat)
 
 | | |
 | --- | --- |
@@ -22,6 +24,14 @@ Every frame and every sound comes from the code in this repository. There are no
 The numbers are those of a real airliner. It lifts off at 140 knots after 28 seconds on the runway, and climbs at 3,300 ft per minute. The cloud starts at 1,400 ft and ends at 2,800 ft, so it takes 53 seconds to get from the ground to the sun.
 
 [Render it](#render-it) · [The prompt](#the-prompt) · [How it works](#how-it-works) · [Change it](#change-it) · [Version 2](#version-2)
+
+## Watch offline
+
+The [1080p MP4](https://www.pestana.ai/portfolio/window-seat-v2.mp4) is the full second cut, compressed from the 4K film with stereo sound. The same file is stored in six parts in [docs/film](docs/film). To watch from a local clone, join them from the repository root on macOS or Linux.
+
+```sh
+cat docs/film/window-seat-v2.mp4.part-* > window-seat-v2.mp4
+```
 
 ## Render it
 
